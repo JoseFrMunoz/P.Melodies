@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 JoseFrMunoz
+// This file is part of P.Melodies. See LICENSE for the full license text.
+
+#pragma once
+
+#include <array>
+
+namespace pm::dsp::sat
+{
+
+inline constexpr int maxBands = 6;
+inline constexpr int maxCrossovers = maxBands - 1;
+
+/** Crossover slopes in dB/octave (§6). The index is stored in presets. */
+inline constexpr std::array<int, 4> crossoverSlopes { 6, 12, 24, 48 };
+inline constexpr int defaultSlopeIndex = 2; // 24 dB/oct
+
+inline constexpr double minCrossoverHz = 20.0;
+inline constexpr double maxCrossoverHz = 20000.0;
+inline constexpr double minCrossoverSpacingOctaves = 1.0 / 3.0;
+
+/** Highest crossover frequency at a (base) sample rate: below 20 kHz and Nyquist. */
+double crossoverLimit (double baseSampleRate) noexcept;
+
+/**
+    Splits a signal into 1 to 6 bands whose plain sum is an allpass version of the input: flat
+    magnitude, no added latency (docs/dsp/saturacion.md, §1).
+
+    - Linkwitz-Riley crossovers (squared Butterworth): 12 dB/oct is LR2, 24 is LR4 and 48 is LR8.
+      At 6 dB/oct the low band is a first-order low-pass and the high band is the rest (x − low),
+      so the bands sum exactly to the input.
+    - In an LR2 crossover the high band is delivered with its polarity inverted: low − high would
+      notch, low + (−high) is an allpass. Every band is delivered "in summing polarity", so the
+      caller always just adds them.
+    - Phase compensation: each band also goes through the allpass of every crossover it did not
+      cross (Lipshitz and Vanderkooy), so all bands share the same phase and sum flat.
+    - Each filter is a TPT state-variable section (Simper), in double precision so 20 Hz
+      crossovers stay exact at 8x oversampling. The TPT sections are exact bilinear transforms of
+      the analog sections, so the analog identities (LP² + HP² = allpass) also hold digitally.
+    - Moving a crossover glides its frequency over 20 ms (in octaves), recomputing the
+      coefficients every 16 samples. Changing the number of bands or the slope resets the state:
+      the module restarts its wet path for that (ModuleBase::needsCoreRestart()).
+
+    No allocation: everything lives in fixed arrays.
+*/
+class CrossoverNetwork
+{
+public:
+    static constexpr int maxChannels = 2;
+    static constexpr double glideSeconds = 0.020;
+    static constexpr int updateInterval = 16;
+
+    void prepare (double sampleRate) noexcept;
+
+    /** Number of bands (1–6) and slope index (into crossoverSlopes). Resets the filter state. */
+    void setStructure (int numBands, int slopeIndex) noexcept;
+
+    /**
+        Crossover frequencies in Hz, lowest first (only the first numBands − 1 are used). They
+        must already be sorted and spaced (the module sanitises them). With jump, no glide.
+    */
+    void setFrequencies (const std::array<double, maxCrossovers>& hz, bool jump) noexcept;
+
+    void reset() noexcept;
+
+    /**
+        Splits numSamples of each input channel. outputs[band * maxChannels + channel] receives
+        the band (in summing polarity). Input and output buffers must not overlap.
+    */
+    void process (const float* const* input, int numChannels, float* const* outputs, int numSamples) noexcept;
+
+    int getNumBands() const noexcept { return numBands; }
+    int getSlopeIndex() const noexcept { return slopeIndex; }
+
+    /** Frequency a crossover is at right now (mid-glide). */
+    double getCurrentFrequency (int crossover) const noexcept;
+
+    bool isGliding() const noexcept { return glideRemaining > 0; }
+
+private:
+    struct Section
+    {
+        double k = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0;
+    };
+
+    struct Coefficients
+    {
+        double onePole = 0.0;       // TPT one-pole gain G = g / (1 + g)
+        Section butterworth2;       // k = √2 (LR4)
+        Section butterworth4a;      // the two sections of a 4th-order Butterworth (LR8)
+        Section butterworth4b;
+    };
+
+    struct State
+    {
+        double s1 = 0.0, s2 = 0.0;
+    };
+
+    // Up to 7 sections per split (LR8), 2 per allpass (LR8).
+    static constexpr int sectionsPerSplit = 7;
+    static constexpr int sectionsPerAllpass = 2;
+
+    struct ChannelState
+    {
+        std::array<std::array<State, sectionsPerSplit>, maxCrossovers> split {};
+        std::array<std::array<std::array<State, sectionsPerAllpass>, maxCrossovers>, maxBands> allpass {};
+    };
+
+    void updateCoefficients() noexcept;
+    void advanceGlide (int numSamples) noexcept;
+    void split (int crossover, State* s, double x, double& low, double& high) const noexcept;
+    double allpass (int crossover, State* s, double x) const noexcept;
+
+    double sampleRate = 44100.0;
+    int numBands = 1;
+    int slopeIndex = defaultSlopeIndex;
+
+    std::array<double, maxCrossovers> logFrequency {};
+    std::array<double, maxCrossovers> logTarget {};
+    std::array<double, maxCrossovers> logStep {};
+    int glideRemaining = 0;
+    int glideLength = 1;
+    int samplesToUpdate = 0;
+
+    std::array<Coefficients, maxCrossovers> coefficients {};
+    std::array<ChannelState, maxChannels> channels {};
+};
+
+} // namespace pm::dsp::sat
