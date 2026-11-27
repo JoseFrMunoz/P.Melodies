@@ -132,6 +132,48 @@ juce::StringArray compressorIds()
              id::compScLpSlope, id::compScBellOn,  id::compScBellFreq,  id::compScBellGain,   id::compScBellQ };
 }
 
+juce::String satCrossoverId (int crossover) { return "satX" + juce::String (crossover); }
+
+juce::String satBandId (int band, SatField field)
+{
+    static constexpr std::array<const char*, numSatFields> suffixes { "Style", "Drive", "Mix", "Fb", "FbFreq", "Dyn",
+                                                                     "Low", "Mid", "High", "Presence", "Level", "Bypass" };
+    return "satB" + juce::String (band + 1) + suffixes[(size_t) field];
+}
+
+juce::StringArray saturationIds()
+{
+    juce::StringArray ids { id::satBands, id::satSlope, id::satOversampling };
+    for (int j = 1; j <= sat::maxCrossovers; ++j)
+        ids.add (satCrossoverId (j));
+    for (int b = 0; b < sat::maxBands; ++b)
+        for (int f = 0; f < numSatFields; ++f)
+            ids.add (satBandId (b, (SatField) f));
+    return ids;
+}
+
+juce::StringArray satStyleNames()
+{
+    return { text ("Cinta limpia"),      text ("Cinta c\xc3\xa1lida"),      text ("Cinta saturada"),
+             text ("V\xc3\xa1lvula limpia"), text ("V\xc3\xa1lvula c\xc3\xa1lida"), text ("V\xc3\xa1lvula saturada"),
+             text ("Transformador suave"), text ("Transformador grueso"),
+             text ("Suave sutil"),       text ("Suave suave"),        text ("Suave fuerte"),
+             text ("Clipper suave"),     text ("Clipper duro"),
+             text ("Amp limpio"),        text ("Amp crunch") };
+}
+
+juce::StringArray satBandCountNames() { return { "1", "2", "3", "4", "5", "6" }; }
+
+juce::StringArray satSlopeNames()
+{
+    juce::StringArray names;
+    for (const auto slope : dsp::sat::crossoverSlopes)
+        names.add (juce::String (slope) + " dB/oct");
+    return names;
+}
+
+juce::StringArray satOversamplingNames() { return { "Off", "2x", "4x", "8x" }; }
+
 juce::NormalisableRange<float> compRatioRange()
 {
     // Normalised 0 … 0.96: 1:1 … 100:1, logarithmic with 4:1 near the middle; above 0.98: ∞:1.
@@ -303,8 +345,57 @@ Apvts::ParameterLayout createLayout()
                        logRange (comp::sidechainBellMinQ, comp::sidechainBellMaxQ), 1.0f, "", plain, parseNumberText));
     }
 
+    // Multiband saturation (§6, §12): one band, drive 0 (neutral) by default.
+    auto satGroup = std::make_unique<juce::AudioProcessorParameterGroup> ("sat", text ("Saturaci\xc3\xb3n"), " | ");
+    {
+        const auto prefix = text ("Saturaci\xc3\xb3n \xc2\xb7 ");
+        const auto decibels = [] (float v) { return format::number (v, 1); };
+        const auto hertz = [] (float v) { return format::frequency (v); };
+        const auto parseHertz = [] (const juce::String& t) { return (float) format::parseFrequency (t); };
+        const auto percent = [] (float v) { return format::number (v, 0); };
+
+        satGroup->addChild (
+            std::make_unique<juce::AudioParameterChoice> (pid (id::satBands), prefix + "Bandas", satBandCountNames(), 0),
+            std::make_unique<juce::AudioParameterChoice> (pid (id::satSlope), prefix + "Pendiente de los crossovers",
+                                                          satSlopeNames(), dsp::sat::defaultSlopeIndex),
+            std::make_unique<juce::AudioParameterChoice> (pid (id::satOversampling), prefix + "Oversampling",
+                                                          satOversamplingNames(), 0));
+
+        for (int j = 1; j <= sat::maxCrossovers; ++j)
+            satGroup->addChild (makeFloat (satCrossoverId (j), prefix + "Crossover " + juce::String (j),
+                                           logRange ((float) dsp::sat::minCrossoverHz, (float) dsp::sat::maxCrossoverHz),
+                                           sat::defaultCrossovers[(size_t) (j - 1)], "Hz", hertz, parseHertz));
+
+        for (int b = 0; b < sat::maxBands; ++b)
+        {
+            const auto band = prefix + "Banda " + juce::String (b + 1) + text (" \xc2\xb7 ");
+            const auto bandId = [b] (SatField field) { return satBandId (b, field); };
+            const juce::NormalisableRange<float> tone { -sat::maxToneDb, sat::maxToneDb, 0.1f };
+
+            satGroup->addChild (
+                std::make_unique<juce::AudioParameterChoice> (pid (bandId (SatField::style)), band + "Estilo", satStyleNames(),
+                                                              (int) dsp::sat::defaultStyle),
+                makeFloat (bandId (SatField::drive), band + "Drive", { 0.0f, sat::maxDriveDb, 0.1f }, 0.0f, "dB", decibels,
+                           parseNumberText),
+                makeFloat (bandId (SatField::mix), band + "Mix", { 0.0f, 100.0f, 0.1f }, 100.0f, "%", percent, parseNumberText),
+                makeFloat (bandId (SatField::feedback), band + "Feedback", { 0.0f, 100.0f, 0.1f }, 0.0f, "%", percent,
+                           parseNumberText),
+                makeFloat (bandId (SatField::feedbackFrequency), band + text ("Frec. FB"),
+                           logRange (sat::minFeedbackHz, sat::maxFeedbackHz), 1000.0f, "Hz", hertz, parseHertz),
+                makeFloat (bandId (SatField::dynamics), band + "Dynamics", { -100.0f, 100.0f, 1.0f }, 0.0f, "",
+                           [] (float v) { return format::number (v, 0); }, parseNumberText),
+                makeFloat (bandId (SatField::low), band + "Graves", tone, 0.0f, "dB", decibels, parseNumberText),
+                makeFloat (bandId (SatField::mid), band + "Medios", tone, 0.0f, "dB", decibels, parseNumberText),
+                makeFloat (bandId (SatField::high), band + "Agudos", tone, 0.0f, "dB", decibels, parseNumberText),
+                makeFloat (bandId (SatField::presence), band + "Presencia", tone, 0.0f, "dB", decibels, parseNumberText),
+                makeFloat (bandId (SatField::level), band + "Nivel", { -sat::maxLevelDb, sat::maxLevelDb, 0.1f }, 0.0f, "dB",
+                           decibels, parseNumberText),
+                makeBool (bandId (SatField::bypass), band + "Bypass", false, "Activado", "Desactivado"));
+        }
+    }
+
     Apvts::ParameterLayout layout;
-    layout.add (std::move (global), std::move (modules), std::move (eqGroup), std::move (compGroup));
+    layout.add (std::move (global), std::move (modules), std::move (eqGroup), std::move (compGroup), std::move (satGroup));
     layout.add (makeBool (id::bypass, "Bypass", false, "Activado", "Desactivado"));
     return layout;
 }
@@ -362,6 +453,15 @@ ParameterReader::ParameterReader (Apvts& state)
     comp.highPass = { get (id::compScHpOn), get (id::compScHpFreq), get (id::compScHpSlope), nullptr, nullptr };
     comp.lowPass = { get (id::compScLpOn), get (id::compScLpFreq), get (id::compScLpSlope), nullptr, nullptr };
     comp.bell = { get (id::compScBellOn), get (id::compScBellFreq), nullptr, get (id::compScBellGain), get (id::compScBellQ) };
+
+    sat.bands = get (id::satBands);
+    sat.slope = get (id::satSlope);
+    sat.oversampling = get (id::satOversampling);
+    for (int j = 0; j < sat::maxCrossovers; ++j)
+        sat.crossovers[(size_t) j] = get (satCrossoverId (j + 1));
+    for (int b = 0; b < sat::maxBands; ++b)
+        for (int f = 0; f < numSatFields; ++f)
+            sat.band[(size_t) b].fields[(size_t) f] = get (satBandId (b, (SatField) f));
 }
 
 EngineParameters ParameterReader::read() const noexcept
@@ -417,6 +517,28 @@ EngineParameters ParameterReader::read() const noexcept
     c.highPass = { flag (comp.highPass.on), comp.highPass.frequency->load(), 0.0f, 1.0f, choice (comp.highPass.slope, numSlopes) };
     c.lowPass = { flag (comp.lowPass.on), comp.lowPass.frequency->load(), 0.0f, 1.0f, choice (comp.lowPass.slope, numSlopes) };
     c.bell = { flag (comp.bell.on), comp.bell.frequency->load(), comp.bell.gain->load(), comp.bell.q->load(), 0 };
+
+    auto& s = p.modules.sat;
+    s.numBands = choice (sat.bands, sat::maxBands) + 1;
+    s.slopeIndex = choice (sat.slope, (int) dsp::sat::crossoverSlopes.size());
+    s.oversamplingIndex = choice (sat.oversampling, 4);
+    for (size_t j = 0; j < (size_t) sat::maxCrossovers; ++j)
+        s.crossovers[j] = sat.crossovers[j]->load();
+    for (size_t b = 0; b < (size_t) sat::maxBands; ++b)
+    {
+        const auto& f = sat.band[b].fields;
+        const auto value = [&f] (SatField field) { return f[(size_t) field]->load(); };
+        auto& band = s.bands[b];
+        band.style = (dsp::sat::Style) choice (f[(size_t) SatField::style], dsp::sat::numStyles);
+        band.driveDb = value (SatField::drive);
+        band.mix = value (SatField::mix) / 100.0f;
+        band.feedback = value (SatField::feedback) / 100.0f;
+        band.feedbackHz = value (SatField::feedbackFrequency);
+        band.dynamics = value (SatField::dynamics) / 100.0f;
+        band.toneDb = { value (SatField::low), value (SatField::mid), value (SatField::high), value (SatField::presence) };
+        band.levelDb = value (SatField::level);
+        band.bypassed = flag (f[(size_t) SatField::bypass]);
+    }
     return p;
 }
 

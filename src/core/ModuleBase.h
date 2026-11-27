@@ -30,8 +30,8 @@ namespace pm
       sees the next event coming, but the output is the dry path (standby): bit-exact. When the
       core stops being idle, the wet path fades in from the start of that block in 1 ms.
     - Engaging fades in after a pre-roll that refills the filters; disengaging fades out.
-      Oversampling factor changes go through the same fade-out → switch → pre-roll → fade-in
-      sequence, so changing the quality never clicks.
+      Oversampling factor changes, and cores that need a rebuild (needsCoreRestart()), go through
+      the same fade-out → switch → pre-roll → fade-in sequence, so they never click.
 
     Concrete modules override the protected hooks. Phase 0 modules are neutral placeholders.
 */
@@ -113,6 +113,13 @@ protected:
         that brings the event (its own delay must give it that 1 ms).
     */
     virtual bool isCoreIdle() const noexcept { return false; }
+
+    /**
+        True when the core must be rebuilt before it can go on (e.g. the saturation's number of
+        bands or crossover slope changed). The wet path then fades out, resetCore() runs, and it
+        comes back after a pre-roll, like an oversampling factor change.
+    */
+    virtual bool needsCoreRestart() const noexcept { return false; }
 
     /** The module's own oversampling selector (factor index). */
     virtual int getRequestedOversamplingIndex() const noexcept { return 0; }

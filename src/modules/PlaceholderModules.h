@@ -7,6 +7,7 @@
 #include "core/ModuleBase.h"
 #include "modules/comp/CompressorModule.h"
 #include "modules/eq/EqModule.h"
+#include "modules/sat/SaturationModule.h"
 
 #include <memory>
 
@@ -43,6 +44,8 @@ inline std::unique_ptr<ModuleBase> createModule (ModuleId id)
         return std::make_unique<eq::EqModule>();
     if (id == ModuleId::compressor)
         return std::make_unique<comp::CompressorModule>();
+    if (id == ModuleId::saturation)
+        return std::make_unique<sat::SaturationModule>();
     return std::make_unique<PlaceholderModule> (id, moduleUsesOversampling (id));
 }
 

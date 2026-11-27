@@ -85,6 +85,9 @@ public:
     /** The EQ's spectrum analyser feed (read by the interface). */
     dsp::AnalyzerTap& getEqAnalyzer() noexcept { return eqAnalyzer; }
 
+    /** The saturation's output spectrum, for the background of its display. */
+    dsp::AnalyzerTap& getSaturationAnalyzer() noexcept { return saturationAnalyzer; }
+
     /** The compressor's level graph and gain reduction (read by the interface). */
     dsp::comp::CompressorMeter& getCompressorMeter() noexcept { return compressorMeter; }
 
@@ -111,6 +114,7 @@ private:
     LinearSmoother mix, compareFade, clipperFade, bypassFade;
 
     dsp::AnalyzerTap eqAnalyzer;
+    dsp::AnalyzerTap saturationAnalyzer;
     dsp::comp::CompressorMeter compressorMeter;
     dsp::LoudnessMatcher loudness;
     dsp::LevelMeter inputLevel, outputLevel;

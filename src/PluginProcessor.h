@@ -121,6 +121,13 @@ public:
     void setCompressorListen (bool shouldListen) noexcept { compressorListen.store (shouldListen); }
     bool isCompressorListening() const noexcept { return compressorListen.load(); }
 
+    /**
+        Saturation bands heard in solo (bit b = band b; several at once). Interface state like the
+        EQ solo: not automated and not saved (§12). Any thread.
+    */
+    void setSaturationSoloMask (std::uint32_t mask) noexcept { saturationSolo.store (mask); }
+    std::uint32_t getSaturationSoloMask() const noexcept { return saturationSolo.load(); }
+
     /** Reported latency in milliseconds, for the footer. */
     double getLatencyMilliseconds() const noexcept;
 
@@ -143,6 +150,7 @@ private:
     juce::AudioProcessorValueTreeState state;
     std::atomic<int> eqSoloBand { -1 };
     std::atomic<bool> compressorListen { false };
+    std::atomic<std::uint32_t> saturationSolo { 0 };
     param::ParameterReader reader;
     AudioEngine engine;
     std::atomic<std::uint64_t> packedChainOrder { chain::pack (chain::defaultOrder()) };

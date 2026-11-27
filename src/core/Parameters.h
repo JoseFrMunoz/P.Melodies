@@ -58,10 +58,43 @@ inline constexpr const char* compScBellOn = "compScBellOn";
 inline constexpr const char* compScBellFreq = "compScBellFreq";
 inline constexpr const char* compScBellGain = "compScBellGain";
 inline constexpr const char* compScBellQ = "compScBellQ";
+
+// Multiband saturation (§6): band count, crossover slope, oversampling and the crossovers
+// "satX1" … "satX5". The band fields are satBandId().
+inline constexpr const char* satBands = "satBands";
+inline constexpr const char* satSlope = "satSlope";
+inline constexpr const char* satOversampling = "satOversampling";
 } // namespace id
 
 /** Every compressor parameter ID, in the order of the parameter list. */
 juce::StringArray compressorIds();
+
+/** Crossover between bands n and n + 1 (n from 1 to 5): "satX<n>". */
+juce::String satCrossoverId (int crossover);
+
+/** Fields of a saturation band. The IDs are "satB<n><Field>" with n from 1 to 6, e.g. "satB2Drive". */
+enum class SatField
+{
+    style,
+    drive,
+    mix,
+    feedback,
+    feedbackFrequency,
+    dynamics,
+    low,
+    mid,
+    high,
+    presence,
+    level,
+    bypass
+};
+
+inline constexpr int numSatFields = 12;
+
+juce::String satBandId (int band, SatField field);
+
+/** Every saturation parameter ID, in the order of the parameter list. */
+juce::StringArray saturationIds();
 
 /** Fields of an EQ band. The IDs are "eqB<n><Field>" with n from 1 to 8, e.g. "eqB3Freq". */
 enum class EqField
@@ -87,6 +120,10 @@ juce::StringArray eqCharacterNames();
 juce::StringArray compStyleNames();
 juce::StringArray compSidechainNames();       // Interno, Externo
 juce::StringArray compOversamplingNames();    // Off, 2x, 4x
+juce::StringArray satStyleNames();            // "Cinta cálida"… in the order of dsp::sat::Style
+juce::StringArray satBandCountNames();        // 1 … 6
+juce::StringArray satSlopeNames();            // 6 dB/oct … 48 dB/oct
+juce::StringArray satOversamplingNames();     // Off, 2x, 4x, 8x
 
 /**
     Ratio knob: 1:1 to 100:1 on a logarithmic scale with 4:1 near the middle, then ∞:1 at the very
@@ -175,6 +212,21 @@ private:
         SidechainFilter highPass, lowPass, bell;
     };
     Compressor comp;
+
+    struct SaturationBand
+    {
+        std::array<std::atomic<float>*, numSatFields> fields {};
+    };
+
+    struct Saturation
+    {
+        std::atomic<float>* bands = nullptr;
+        std::atomic<float>* slope = nullptr;
+        std::atomic<float>* oversampling = nullptr;
+        std::array<std::atomic<float>*, sat::maxCrossovers> crossovers {};
+        std::array<SaturationBand, sat::maxBands> band {};
+    };
+    Saturation sat;
 };
 
 } // namespace pm::param

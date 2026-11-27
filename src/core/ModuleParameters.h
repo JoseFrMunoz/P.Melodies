@@ -6,19 +6,20 @@
 
 #include "modules/comp/CompParameters.h"
 #include "modules/eq/EqParameters.h"
+#include "modules/sat/SatParameters.h"
 
 namespace pm
 {
 
 /**
     Per-module settings, taken once per audio block together with the global ones. Each module
-    reads its own part in ModuleBase::setParameters(). The saturation and distortion add theirs in
-    their phases.
+    reads its own part in ModuleBase::setParameters(). The distortion adds its part in phase 4.
 */
 struct ModuleParameters
 {
     eq::Parameters eq;
     comp::Parameters comp;
+    sat::Parameters sat;
 };
 
 } // namespace pm

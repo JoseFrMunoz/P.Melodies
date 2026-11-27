@@ -99,7 +99,7 @@ void ModuleBase::updateStageAtBlockStart() noexcept
     const auto desiredIndex = desiredOversamplingIndex();
     const auto needsFactorChange = desiredIndex != activeOversamplingIndex;
     const auto shouldRun = ! bypassed && ! isCoreNeutral();
-    const auto wantsWet = shouldRun && ! needsFactorChange;
+    const auto wantsWet = shouldRun && ! needsFactorChange && ! needsCoreRestart();
     coreIdle = wantsWet && isCoreIdle();
 
     switch (stage)
