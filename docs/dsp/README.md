@@ -82,6 +82,10 @@ Diseño de los filtros (prototipos analógicos, ajuste de magnitud hasta Nyquist
 
 Curva estática con rodilla suave, detector con ramas suaves, realimentación sin retardo, release en dos etapas y los 8 estilos, con lo medido en los tests y sus referencias: [`compresor.md`](compresor.md).
 
+## Fase 3: saturación multibanda
+
+Crossovers Linkwitz-Riley con compensación de fase (suma plana con 1 a 6 bandas), curvas de saturación reutilizables, los 15 estilos con su color y su compensación de nivel, dynamics, feedback estable, aliasing medido y CPU: [`saturacion.md`](saturacion.md).
+
 ## Herramientas de medida de los tests (`tests/Measurement.h`)
 
 Las usarán los tests de las fases 1 a 4. Todo el cálculo es en doble precisión, mucho más exacto que las señales `float` que miden, y cada herramienta se comprueba con señales de resultado conocido en `tests/MeasurementTests.cpp`.

@@ -334,7 +334,15 @@ Sección 5 completa.
 
 ### Fase 3 — Saturación multibanda
 Sección 6 completa.
-- **Estado:** empezada el 2026-11-27 en `phase/3-saturation` (sale de `phase/2-compressor`). Leídas §6, las pantallas 03 y 03b y el manual de Saturn 2. P.P. aprobó las nueve recomendaciones de las preguntas del módulo (§12, fila «Saturación: respuestas de P.P.»).
+- **Estado:** empezada el 2026-11-27 en `phase/3-saturation` (sale de `phase/2-compressor`). Leídas §6, las pantallas 03 y 03b y el manual de Saturn 2. P.P. aprobó las nueve recomendaciones de las preguntas del módulo (§12, fila «Saturación: respuestas de P.P.»). Terminada el 2026-11-27; pendiente del visto bueno de P.P.
+- **Cómo quedó** (detalle del DSP en `docs/dsp/saturacion.md`):
+  - Crossovers Linkwitz-Riley de 6, 12, 24 y 48 dB/oct, con la fase compensada entre bandas: con 1 a 6 bandas, las bandas sin procesar suman plano (< 0,01 dB) a cualquier frecuencia de muestreo, sin latencia. Cambiar el número de bandas o la pendiente reinicia la ruta procesada con fundidos, sin clics.
+  - **15 estilos**, no 16: la lista de §6, la pantalla 03b y la respuesta 1 tienen 15 (el «16» de §6 es una errata). Son curvas reutilizables (tanh, arctan, algebraica, cúbica, rodilla suave, recorte duro y asimétrica) con su color: énfasis de agudos en Cinta, de graves en Transformador y medios en Amp. Con drive 0 ninguno cambia el sonido.
+  - Compensación automática de nivel con una tabla calculada para un seno de −18 dBFS RMS; Dynamics, feedback con puerta (se apaga en menos de 1 s al parar la música) y tono después de saturar.
+  - Bit a bit idéntica a la entrada mientras todas las bandas sean neutras (drive 0, Mix 0 %, bypass), también con varias bandas.
+  - Oversampling propio (Off, 2x, 4x, 8x), con aliasing medido: a 8x, de −63 a −121 dB según el estilo con un tono de 4,3 kHz empujado 18 dB.
+  - Interfaz de las pantallas 03 y 03b: columnas con el relleno cobre del drive y la línea de nivel, crossovers arrastrables y escribibles, espectro de la salida, «+ Banda», × para quitar, rejilla de estilos, editor de banda con la fila de tono, solo de varias bandas y fila de la cadena «3 bandas». El selector de oversampling va en la cabecera con segmentos más estrechos, para que quepa.
+  - CPU (Xeon de 2,1 GHz, 48 kHz, a 2x): el plugin con una banda saturando usa el 3 % de un núcleo; con 3 bandas, el 4 %; con 6 bandas a 48 dB/oct con feedback, dynamics y tono en todas, el 10 %.
 - **Referencia:** manual de Saturn 2.
 - Las curvas de saturación de los estilos se escriben como piezas reutilizables: la ampliación pendiente del EQ (§13, saturar la frecuencia realzada) podría usarlas.
 - **Tests:**

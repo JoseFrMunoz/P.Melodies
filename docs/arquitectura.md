@@ -1,6 +1,6 @@
 # Arquitectura de P.Melodies
 
-Estado: **Fase 2** (compresor). Los cuatro módulos existen con su latencia y su oversampling definitivos. El EQ (fase 1) y el compresor (fase 2) ya procesan el audio; la saturación y la distorsión llegan en las fases 3 y 4.
+Estado: **Fase 3** (saturación multibanda). Los cuatro módulos existen con su latencia y su oversampling definitivos. El EQ (fase 1), el compresor (fase 2) y la saturación (fase 3) ya procesan el audio; la distorsión llega en la fase 4.
 
 ## Organización del código
 
@@ -15,17 +15,21 @@ src/
     ChainOrder.*           Orden de la cadena: lista de módulos ↔ texto del estado y palabra atómica
     AudioEngine.*          Recorrido completo de la señal (sección global incluida)
     Parameters.*           IDs, rangos y lectura sin bloqueos de los parámetros
-    ModuleParameters.h     Instantánea de los ajustes de cada módulo (EQ desde la fase 1, compresor desde la 2)
+    ModuleParameters.h     Instantánea de los ajustes de cada módulo (EQ, compresor y saturación)
   dsp/                   Piezas DSP reutilizables (retardo, clipper, medidores…)
     AnalyzerTap.h          Muestras de un módulo hacia el analizador de la interfaz
     eq/                    Diseño de filtros del EQ, cascada SVF y carácter (docs/dsp/eq.md)
     comp/                  Curva, detector y estilos del compresor, y sus medidores (docs/dsp/compresor.md)
+    sat/                   Crossovers, curvas de saturación y estilos (docs/dsp/saturacion.md)
   modules/               Implementación de cada módulo
     eq/                    EQ: bandas con suavizado, solo, carácter (fase 1)
     comp/                  Compresor: sidechain y su EQ, lookahead, mix, escuchar (fase 2)
+    sat/                   Saturación: bandas con drive, dynamics, feedback y tono; solo (fase 3)
     PlaceholderModules.h   Fábrica de módulos; marcadores para los que aún no existen
   ui/                    Interfaz: tema, componentes y paneles
     eq/                    Página del EQ: gráfica, mini panel de la banda, editor de banda y analizador
+    comp/                  Página del compresor: gráfico de niveles, curva y EQ del sidechain
+    sat/                   Página de la saturación: pantalla de bandas, rejilla de estilos y editor de banda
 tests/                   Tests Catch2 (se ejecutan en local y en CI)
 ```
 
@@ -55,7 +59,7 @@ La latencia que se comunica a FL Studio es **constante**, y la máxima posible (
 
 La latencia de cada factor de oversampling se lleva a un número **entero** de muestras con un pequeño retardo a la frecuencia interna más alta. Así todas las alineaciones son retardos enteros exactos, y el test de impulso lo comprueba muestra a muestra.
 
-El EQ no tiene latencia (v1, sin oversampling) y los otros tres módulos reservan la del oversampling a 16x. Desde la fase 2, el compresor suma además los 20 ms de su lookahead máximo, aunque el lookahead esté a 0. El total es de unos 24,2 ms a 48 kHz, y no cambia al mover ningún control.
+El EQ no tiene latencia (v1, sin oversampling) y los otros tres módulos reservan la del oversampling a 16x. Desde la fase 2, el compresor suma además los 20 ms de su lookahead máximo, aunque el lookahead esté a 0. La saturación (fase 3) no añade latencia propia: sus crossovers son de fase mínima. El total es de unos 24,2 ms a 48 kHz, y no cambia al mover ningún control.
 
 ## Módulos: estados del procesado
 
@@ -66,6 +70,7 @@ El EQ no tiene latencia (v1, sin oversampling) y los otros tres módulos reserva
 - **Encender:** se reinician los filtros, se procesa en silencio durante un *pre-roll* que los rellena y después hay un fundido de entrada de 10 ms.
 - **Apagar:** fundido de salida de 10 ms hasta la ruta seca alineada.
 - **Cambiar el factor de oversampling:** fundido de salida, cambio, *pre-roll* y fundido de entrada, todo sin clics.
+- **Reconstruir el núcleo** (desde la fase 3, `needsCoreRestart`): la saturación lo pide cuando cambian el número de bandas o la pendiente de los crossovers, porque cambia la estructura de sus filtros. Sigue la misma secuencia que un cambio de oversampling.
 
 **Sidechain:** un módulo que lee el sidechain externo (el compresor) lo recibe a su frecuencia de oversampling. `ModuleBase` lo sobremuestrea con los mismos filtros que el audio, así que las dos señales llegan alineadas.
 
@@ -87,8 +92,9 @@ Las peticiones que llegan durante el *pre-roll* reinician el cambio con el orden
 - **Interfaz:** lee los medidores con atómicos en un temporizador a 30 Hz. Los cambios de parámetros van por los adjuntos de JUCE (`ParameterAttachment`), que agrupan cada arrastre en un gesto.
 - **Audio → interfaz con más datos** (muestras para el analizador, historiales de nivel de las pantallas de los módulos): `dsp::LockFreeFifo`, una cola de un productor y un consumidor sin bloqueos ni reservas de memoria. Si está llena, el audio escribe lo que cabe y sigue: nunca espera a la interfaz.
 - **Analizador del EQ:** `dsp::AnalyzerTap` mete en esa cola la mezcla mono de la entrada (Pre) o la salida (Post) del EQ. Solo empuja el juego de módulos que se oye, así que durante un reordenado la cola sigue teniendo un único productor. La interfaz calcula la FFT a 30 Hz (`ui::SpectrumAnalyser`).
-- **Estado de la interfaz que no es parámetro** (módulo abierto, analizador y escala del EQ en dB: 6, 12 o 30): propiedades del `ValueTree` del estado; se guardan con el proyecto. El solo de banda es un atómico del procesador y no se guarda. El solo mantenido del mini panel (`EqGraph::beginSolo/endSolo`) devuelve al soltar el solo que hubiera antes.
-- **Teclado:** solo la gráfica del EQ toma el foco (para Supr y Esc); los botones del mini panel no lo toman, para que la barra espaciadora siga llegando a FL Studio.
+- **Espectro de la saturación:** otro `dsp::AnalyzerTap`, siempre en la salida del módulo, alimenta el espectro tenue del fondo de su pantalla.
+- **Estado de la interfaz que no es parámetro** (módulo abierto, analizador y escala del EQ en dB: 6, 12 o 30): propiedades del `ValueTree` del estado; se guardan con el proyecto. El solo de banda del EQ es un atómico del procesador y no se guarda; el de la saturación también, como máscara de bits (varias bandas a la vez), y se quita al cerrar la ventana. El solo mantenido del mini panel (`EqGraph::beginSolo/endSolo`) devuelve al soltar el solo que hubiera antes.
+- **Teclado:** solo la gráfica del EQ y la pantalla de bandas de la saturación toman el foco (para Supr y Esc); los botones del mini panel no lo toman, para que la barra espaciadora siga llegando a FL Studio.
 - **Estado:** XML con número de versión (`stateVersion`, ahora 2). `migrateState()` completa los parámetros que falten con su valor por defecto y migra los formatos antiguos (versión 1 → 2: el orden de la cadena pasa del parámetro `chainOrder` a la propiedad `chainOrder`). Además de los parámetros, el estado guarda el orden de la cadena (lista de módulos, §12) y el módulo seleccionado.
 
 ## Interfaz
@@ -101,7 +107,7 @@ Las peticiones que llegan durante el *pre-roll* reinician el cambio con el orden
 - `tests/` usa Catch2. Los tests de interfaz llaman a las mismas funciones que los gestos del ratón, así que se ejecutan sin pantalla.
 - `tests/Measurement.h` reúne las herramientas de medida para los tests de los módulos: respuesta en frecuencia exacta a partir de la respuesta al impulso, ajuste de seno, armónicos y aliasing, tiempos de respuesta y detector de clics. Cada herramienta se comprueba con señales de resultado conocido (`MeasurementTests.cpp`); los métodos están en `docs/dsp/README.md`.
 - La etiqueta `[.snapshot]` genera capturas PNG si se define `PM_SNAPSHOT_DIR`.
-- La etiqueta `[.cpu]` mide el uso de CPU de una instancia (48 kHz, bloques de 512): el plugin con los ajustes por defecto, con el EQ a plena carga (8 bandas, dos cortes de 96 dB/oct y Warm; también con todas las frecuencias automatizadas) y cuatro módulos activos con oversampling a 2x, 8x y 16x. Por ahora solo informa; en la fase 6 se compara con el presupuesto.
+- La etiqueta `[.cpu]` mide el uso de CPU de una instancia (48 kHz, bloques de 512): el plugin con los ajustes por defecto, con el EQ a plena carga (8 bandas, dos cortes de 96 dB/oct y Warm; también con todas las frecuencias automatizadas), el compresor en varios estilos, la saturación con 1, 3 y 6 bandas, y cuatro módulos activos con oversampling a 2x, 8x y 16x. Por ahora solo informa; en la fase 6 se compara con el presupuesto.
 - GitHub Actions:
   - **Windows:** build Release con Ninja y MSVC, tests, uso de CPU (tabla en el resumen de la ejecución), pluginval al nivel 10 y el `.vst3` como artefacto. Además genera el instalador (`installer/PMelodies.iss`, Inno Setup) y lo prueba en el propio runner con `installer/test-installer.ps1`: instalación silenciosa, ficheros idénticos al build, reinstalación encima y desinstalación limpia.
   - **Linux:** build y tests.

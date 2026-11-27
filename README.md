@@ -6,7 +6,7 @@
 
 **EN** · VST3 plugin for FL Studio that combines a parametric EQ, a compressor, multiband saturation and distortion in a single window, in a signal chain you reorder by dragging modules.
 
-> **En desarrollo / Work in progress** — Fase 0 de 6: base común (motor de audio, cadena reordenable, sección global, interfaz base, CI). Los módulos todavía no procesan el audio. / Phase 0 of 6: shared foundation. The modules do not process audio yet.
+> **En desarrollo / Work in progress** — Fase 3 de 6: el EQ, el compresor y la saturación multibanda ya procesan el audio; la distorsión llega en la fase 4. / Phase 3 of 6: the EQ, the compressor and the multiband saturation already process audio; the distortion comes in phase 4.
 
 ## Español
 
@@ -16,7 +16,7 @@
 |---|---|---|
 | EQ | Hasta 8 bandas, edición directa sobre la curva, analizador de espectro, latencia cero, curva fiel a la analógica hasta Nyquist, carácter Clean/Subtle/Warm (hecho en la fase 1) | 1 |
 | Compresor | 8 estilos que dependen del programa, lookahead, hold, range, auto-gain y auto-release, sidechain externo con EQ y escucha, gráfico de niveles y curva de transferencia (hecho en la fase 2) | 2 |
-| Saturación multibanda | Hasta 6 bandas con 16 estilos analógicos, drive, feedback, dynamics y tono por banda | 3 |
+| Saturación multibanda | Hasta 6 bandas con crossovers que suman plano, 15 estilos analógicos, drive con compensación de nivel, feedback, dynamics y tono por banda, solo y bypass (hecho en la fase 3) | 3 |
 | Distorsión | Hard clip, foldback, rectificador, fuzz, bitcrusher y downsample | 4 |
 
 Además hay una sección global: ganancia de entrada y salida con medidores, mix global, comparación a igual volumen, clipper de seguridad y calidad (oversampling).
