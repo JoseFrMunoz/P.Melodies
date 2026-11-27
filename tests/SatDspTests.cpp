@@ -269,7 +269,7 @@ TEST_CASE ("Saturation styles: drive 0 leaves the signal untouched in every styl
     }
 }
 
-TEST_CASE ("Saturation styles: the level compensation keeps a −18 dBFS sine at its level", "[sat][styles][phase3]")
+TEST_CASE ("Saturation styles: the level compensation keeps a -18 dBFS sine at its level", "[sat][styles][phase3]")
 {
     const auto& table = CompensationTable::get();
     const auto peak = (float) (std::sqrt (2.0) * std::pow (10.0, -18.0 / 20.0));
