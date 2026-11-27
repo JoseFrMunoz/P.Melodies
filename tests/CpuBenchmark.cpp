@@ -142,6 +142,47 @@ CpuResult measureCompressor (const std::string& name, int globalQuality, int sty
     });
 }
 
+/**
+    The saturation working on noise with n bands, each with drive (and, when `everything`, also
+    feedback, dynamics and the four tone filters). The rest of the plugin at its defaults.
+*/
+CpuResult measureSaturation (const std::string& name, int globalQuality, int bands, int slope, bool everything, int oversampling = 0)
+{
+    PMelodiesProcessor processor;
+    prepareProcessor (processor, sampleRate, blockSize, 2);
+    setParameter (processor, param::id::qualityRealtime, (float) globalQuality);
+    setParameter (processor, param::id::satBands, (float) (bands - 1));
+    setParameter (processor, param::id::satSlope, (float) slope);
+    setParameter (processor, param::id::satOversampling, (float) oversampling);
+    for (int j = 0; j < bands - 1; ++j)
+        setParameter (processor, param::satCrossoverId (j + 1), (float) (80.0 * std::pow (2.5, j)));
+    for (int b = 0; b < bands; ++b)
+    {
+        using param::SatField;
+        const auto set = [&] (SatField field, float value) { setParameter (processor, param::satBandId (b, field), value); };
+        set (SatField::style, (float) ((b * 3 + 1) % dsp::sat::numStyles));
+        set (SatField::drive, 6.0f + (float) b);
+        if (everything)
+        {
+            set (SatField::feedback, 40.0f);
+            set (SatField::dynamics, 50.0f);
+            set (SatField::low, 2.0f);
+            set (SatField::mid, -1.0f);
+            set (SatField::high, 1.5f);
+            set (SatField::presence, 1.0f);
+        }
+    }
+
+    const auto noise = makeNoise (2, blockSize, 0.5f);
+    juce::AudioBuffer<float> io (2, blockSize);
+    juce::MidiBuffer midi;
+    return measure (name, [&]
+    {
+        refill (io, noise, 2);
+        processor.processBlock (io, midi);
+    });
+}
+
 /** Four active test modules: what the oversampling infrastructure costs before any real DSP. */
 CpuResult measureOversampledChain (const std::string& name, int factorIndex)
 {
@@ -195,6 +236,10 @@ TEST_CASE ("CPU use of the plugin and of the oversampling infrastructure", "[.cp
     results.push_back (measureCompressor ("Compressor, Clean, no oversampling", 0, 0, 0, false, false));
     results.push_back (measureCompressor ("Compressor, Bus, full sidechain EQ, 2x (default playing quality)", 1, 5, 0, true, false));
     results.push_back (measureCompressor ("Compressor, Opto, external sidechain, lookahead, 4x", 1, 2, 2, true, true));
+    results.push_back (measureSaturation ("Saturation, 1 band (Cinta) with drive, 2x (default playing quality)", 1, 1, 2, false));
+    results.push_back (measureSaturation ("Saturation, 3 bands at 24 dB/oct with drive, 2x", 1, 3, 2, false));
+    results.push_back (measureSaturation ("Saturation, 6 bands at 48 dB/oct with drive, feedback, dynamics and tone, 2x", 1, 6, 3, true));
+    results.push_back (measureSaturation ("Same, with the saturation's own 8x", 1, 6, 3, true, 3));
     results.push_back (measureOversampledChain ("4 active modules at 2x (default playing quality)", 1));
     results.push_back (measureOversampledChain ("4 active modules at 8x (default export quality)", 3));
     results.push_back (measureOversampledChain ("4 active modules at 16x (maximum quality)", 4));

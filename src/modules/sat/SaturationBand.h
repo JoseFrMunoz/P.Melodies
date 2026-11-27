@@ -117,6 +117,15 @@ private:
     float envelope = 0.0f, attackCoefficient = 1.0f, releaseCoefficient = 1.0f;
     float effectiveDriveDb = 0.0f;
 
+    // Drive and level compensation, recomputed only when they can change (control rate while
+    // the dynamics act: every controlInterval samples).
+    static constexpr int controlInterval = 4;
+    float driveGain = 0.0f;           // drive gain − 1 (the curve amount before the style's hardness)
+    float activeCompensation = 1.0f;
+    float otherCompensation = 1.0f;
+    int controlCountdown = 0;
+    bool controlValid = false;
+
     int samplesToUpdate = 0;
     bool skipping = true; // neutral and cleared: process() leaves the signal alone
 };

@@ -244,6 +244,24 @@ TEST_CASE ("Saturation curves: slope 1 at zero, bounded, monotonic, and the iden
     }
 }
 
+TEST_CASE ("Saturation curves: the fast tanh matches std::tanh", "[sat][curves][phase3]")
+{
+    auto worst = 0.0;
+    auto previous = -2.0f;
+    for (double x = -30.0; x <= 30.0; x += 1.0e-4)
+    {
+        const auto y = fastTanh ((float) x);
+        worst = std::max (worst, std::abs (y - std::tanh (x)));
+        REQUIRE (y >= previous); // monotonic
+        REQUIRE (fastTanh ((float) -x) == -y); // odd
+        previous = y;
+    }
+    CHECK (worst < 2.0e-7);
+    CHECK (fastTanh (0.0f) == 0.0f);
+    CHECK (fastTanh (1.0e-6f) == Catch::Approx (1.0e-6f).epsilon (1.0e-6));
+    CHECK (fastTanh (1.0e30f) == 1.0f);
+}
+
 TEST_CASE ("Saturation styles: drive 0 leaves the signal untouched in every style", "[sat][styles][phase3]")
 {
     constexpr double rate = 96000.0;

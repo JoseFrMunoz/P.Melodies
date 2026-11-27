@@ -18,7 +18,9 @@ float clampFeedbackHz (float hz, double sampleRate) noexcept
     return juce::jlimit (minFeedbackHz, juce::jmin (maxFeedbackHz, (float) (0.45 * sampleRate)), hz);
 }
 
-float dbToGain (float db) noexcept { return std::pow (10.0f, db * 0.05f); }
+constexpr float dbToNepers = 0.11512925464970229f; // ln (10) / 20
+
+float dbToGain (float db) noexcept { return std::exp (db * dbToNepers); }
 
 dsp::eq::FilterType toneType (int index) noexcept
 {
@@ -90,6 +92,7 @@ void SaturationBand::clearState() noexcept
     gate = 0.0f;
     envelope = 0.0f;
     effectiveDriveDb = drive.getCurrentValue();
+    controlValid = false;
     samplesToUpdate = 0;
     updateFeedbackFilter();
     updateBlockRate (0);
@@ -108,6 +111,7 @@ void SaturationBand::setTarget (const BandParameters& parameters) noexcept
 
     const auto styleChanged = next.style != target.style;
     target = next;
+    controlValid = false;
 
     if (skipping)
     {
@@ -230,6 +234,8 @@ void SaturationBand::process (float* const* channels, int numChannels, int numSa
 
         const auto length = juce::jmin (numSamples - offset, samplesToUpdate);
         const auto fading = styleFade < 1.0f;
+        const auto driveMoving = drive.isSmoothing();
+        const auto dynamicsOn = dynamics.isSmoothing() || dynamics.getTargetValue() > 0.0f || dynamics.getTargetValue() < 0.0f;
         const auto steadyLevel = dbToGain (levelDb.getTargetValue());
         const auto& activeTraits = shapers[(size_t) activeShaper].getTraits();
         const auto& otherTraits = shapers[(size_t) (1 - activeShaper)].getTraits();
@@ -246,19 +252,27 @@ void SaturationBand::process (float* const* channels, int numChannels, int numSa
 
             envelope += (peak > envelope ? attackCoefficient : releaseCoefficient) * (peak - envelope);
 
-            // Drive, moved by the dynamics.
+            // Drive, moved by the dynamics: recomputed while the knob glides, every few samples
+            // while the dynamics act, and otherwise kept.
             const auto knob = drive.getNextValue();
             const auto amountOfDynamics = dynamics.getNextValue();
-            auto driveDb = knob;
-            if (amountOfDynamics > 0.0f || amountOfDynamics < 0.0f)
+            if (! controlValid || driveMoving || (dynamicsOn && --controlCountdown <= 0))
             {
-                const auto levelInDb = 20.0f * std::log10 (juce::jmax (envelope, 1.0e-6f));
-                const auto offsetDb = juce::jlimit (-maxDynamicsOffsetDb, maxDynamicsOffsetDb,
-                                                    amountOfDynamics * dynamicsDbPerDb * (levelInDb - dynamicsReferenceDb));
-                driveDb = juce::jlimit (0.0f, dsp::sat::CompensationTable::maxDriveDb, knob + offsetDb);
+                auto driveDb = knob;
+                if (amountOfDynamics > 0.0f || amountOfDynamics < 0.0f)
+                {
+                    const auto levelInDb = 20.0f * std::log10 (juce::jmax (envelope, 1.0e-6f));
+                    const auto offsetDb = juce::jlimit (-maxDynamicsOffsetDb, maxDynamicsOffsetDb,
+                                                        amountOfDynamics * dynamicsDbPerDb * (levelInDb - dynamicsReferenceDb));
+                    driveDb = juce::jlimit (0.0f, dsp::sat::CompensationTable::maxDriveDb, knob + offsetDb);
+                }
+                effectiveDriveDb = driveDb;
+                driveGain = std::exp (driveDb * dbToNepers) - 1.0f;
+                activeCompensation = table.gain (shapers[(size_t) activeShaper].getStyle(), knob);
+                otherCompensation = table.gain (shapers[(size_t) (1 - activeShaper)].getStyle(), knob);
+                controlCountdown = controlInterval;
+                controlValid = true;
             }
-            effectiveDriveDb = driveDb;
-            const auto driveGain = std::pow (10.0f, driveDb * 0.05f) - 1.0f;
 
             // Feedback, gated by the band input.
             const auto fbAmount = feedback.getNextValue();
@@ -275,7 +289,7 @@ void SaturationBand::process (float* const* channels, int numChannels, int numSa
                     fbS1[c] = 2.0f * v1 - fbS1[c];
                     fbS2[c] = 2.0f * v2 - fbS2[c];
                     const auto resonance = fbK * v1; // band-pass with a peak gain of 1
-                    y[c] = x[c] + loopGain * feedbackLimit * std::tanh (resonance / feedbackLimit);
+                    y[c] = x[c] + loopGain * feedbackLimit * dsp::sat::fastTanh (resonance / feedbackLimit);
                 }
             }
             else
@@ -286,12 +300,11 @@ void SaturationBand::process (float* const* channels, int numChannels, int numSa
             // Style (and the old one while a style change fades).
             if (fading)
                 old = y;
-            shapers[(size_t) activeShaper].processFrame (y.data(), channelCount, driveGain * activeTraits.hardness,
-                                                         table.gain (shapers[(size_t) activeShaper].getStyle(), knob));
+            shapers[(size_t) activeShaper].processFrame (y.data(), channelCount, driveGain * activeTraits.hardness, activeCompensation);
             if (fading)
             {
                 shapers[(size_t) (1 - activeShaper)].processFrame (old.data(), channelCount, driveGain * otherTraits.hardness,
-                                                                   table.gain (shapers[(size_t) (1 - activeShaper)].getStyle(), knob));
+                                                                   otherCompensation);
                 styleFade = juce::jmin (1.0f, styleFade + styleFadeStep);
                 for (int ch = 0; ch < channelCount; ++ch)
                     y[(size_t) ch] = old[(size_t) ch] + styleFade * (y[(size_t) ch] - old[(size_t) ch]);
