@@ -18,6 +18,7 @@ constexpr float sweepAngle = juce::MathConstants<float>::pi * 1.5f;
 
 constexpr int standardDial = 46;
 constexpr int compactDial = 32;
+constexpr int inlineDial = 30;
 constexpr int valueHeight = 14;
 constexpr int labelHeight = 12;
 } // namespace
@@ -104,6 +105,12 @@ juce::Rectangle<int> Knob::getPreferredBounds() const
     if (style == Style::valueOnly)
         return { (int) std::ceil (textWidth (themeOf (*this).mono (11.0f), getValueText())) + 8, 18 };
 
+    if (style == Style::inlineRow)
+    {
+        const auto labelWidth = (int) std::ceil (textWidth (themeOf (*this).label(), label.toUpperCase()));
+        return { inlineDial + 6 + juce::jmax (60, labelWidth + 4), inlineDial + 2 };
+    }
+
     const auto& theme = themeOf (*this);
     const auto labelWidth = (int) std::ceil (textWidth (theme.label(), label.toUpperCase()));
     return { juce::jmax (60, labelWidth + 4), standardDial + 4 + valueHeight + 3 + labelHeight };
@@ -117,8 +124,11 @@ float Knob::valueAfterDrag (float startValue, float deltaPixels, bool fine) noex
 
 juce::Rectangle<float> Knob::getDialBounds() const
 {
-    const auto size = (float) (style == Style::compact ? compactDial : standardDial);
     const auto bounds = getLocalBounds().toFloat();
+    if (style == Style::inlineRow)
+        return { 0.0f, bounds.getCentreY() - (float) inlineDial * 0.5f, (float) inlineDial, (float) inlineDial };
+
+    const auto size = (float) (style == Style::compact ? compactDial : standardDial);
     return { bounds.getCentreX() - size * 0.5f, style == Style::compact ? bounds.getCentreY() - size * 0.5f : 0.0f,
              size, size };
 }
@@ -148,7 +158,7 @@ void Knob::paint (juce::Graphics& g)
     const auto capOutline = dragging ? arcColour : hovering ? c.knobCapBorderHover : c.borderStrong;
     const auto pointerColour = hovering && ! dragging ? c.textBright : c.text;
 
-    const auto strokeWidth = (style == Style::compact ? 4.0f : 3.5f) * scale;
+    const auto strokeWidth = (style == Style::standard ? 3.5f : 4.0f) * scale;
     const auto radius = 17.0f * scale;
     const juce::PathStrokeType stroke (strokeWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
 
@@ -190,6 +200,24 @@ void Knob::paint (juce::Graphics& g)
     g.fillEllipse (juce::Rectangle<float> (2.0f * scale, 2.0f * scale).withCentre (centre));
     g.fillEllipse (juce::Rectangle<float> (2.0f * scale, 2.0f * scale).withCentre (tip));
 
+    if (style == Style::inlineRow)
+    {
+        // Label over the value, to the right of the dial.
+        auto text = getLocalBounds().withTrimmedLeft (inlineDial + 6);
+        const auto top = text.getCentreY() - (labelHeight + valueHeight + 2) / 2;
+        g.setColour (c.textMuted);
+        g.setFont (theme.label());
+        g.drawText (label.toUpperCase(), text.withY (top).withHeight (labelHeight), juce::Justification::centredLeft, false);
+        if (! isTyping())
+        {
+            g.setColour (c.text);
+            g.setFont (theme.mono (11.0f));
+            g.drawText (getValueText(), text.withY (top + labelHeight + 2).withHeight (valueHeight),
+                        juce::Justification::centredLeft, false);
+        }
+        return;
+    }
+
     // Value and label underneath.
     auto text = getLocalBounds().withTrimmedTop (standardDial + 4);
     auto valueArea = text.removeFromTop (valueHeight);
@@ -211,6 +239,8 @@ void Knob::resized()
 {
     if (editor != nullptr && style == Style::valueOnly)
         editor->setBounds (getLocalBounds());
+    else if (editor != nullptr && style == Style::inlineRow)
+        editor->setBounds (juce::Rectangle<int> (inlineDial + 6, getHeight() / 2 - 2, 54, 18));
     else if (editor != nullptr)
         editor->setBounds (juce::Rectangle<int> (54, 18).withCentre ({ getWidth() / 2, standardDial + 4 + valueHeight / 2 }));
 }

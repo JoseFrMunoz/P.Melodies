@@ -29,6 +29,9 @@ public:
 
     juce::Rectangle<int> getPreferredBounds() const;
 
+    /** Narrower segments (6 px of side padding instead of 9), for crowded headers. */
+    void setCompact (bool shouldBeCompact);
+
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
@@ -41,7 +44,10 @@ private:
     juce::Rectangle<float> getSegmentBounds (int index) const;
     int segmentAt (juce::Point<float> position) const;
 
+    float paddingX() const noexcept;
+
     juce::StringArray options;
+    bool compact = false;
     int selected = 0;
     int hovered = -1;
     std::unique_ptr<juce::ParameterAttachment> attachment;

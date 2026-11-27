@@ -50,12 +50,20 @@ void SegmentedSelector::setSelectedIndex (int index, juce::NotificationType noti
     }
 }
 
+void SegmentedSelector::setCompact (bool shouldBeCompact)
+{
+    compact = shouldBeCompact;
+    repaint();
+}
+
+float SegmentedSelector::paddingX() const noexcept { return compact ? 6.0f : segmentPaddingX; }
+
 juce::Rectangle<int> SegmentedSelector::getPreferredBounds() const
 {
     const auto font = themeOf (*this).ui (11.0f, Weight::medium);
     float width = outerPadding * 2.0f + gap * (float) juce::jmax (0, options.size() - 1);
     for (const auto& option : options)
-        width += textWidth (font, option) + segmentPaddingX * 2.0f;
+        width += textWidth (font, option) + paddingX() * 2.0f;
     return { (int) std::ceil (width), height };
 }
 
@@ -67,13 +75,13 @@ juce::Rectangle<float> SegmentedSelector::getSegmentBounds (int index) const
     // Segments keep their text width; extra space (if any) is shared equally.
     float natural = gap * (float) juce::jmax (0, options.size() - 1);
     for (const auto& option : options)
-        natural += textWidth (font, option) + segmentPaddingX * 2.0f;
+        natural += textWidth (font, option) + paddingX() * 2.0f;
     const auto extra = juce::jmax (0.0f, inner.getWidth() - natural) / (float) juce::jmax (1, options.size());
 
     auto x = inner.getX();
     for (int i = 0; i < options.size(); ++i)
     {
-        const auto w = textWidth (font, options[i]) + segmentPaddingX * 2.0f + extra;
+        const auto w = textWidth (font, options[i]) + paddingX() * 2.0f + extra;
         if (i == index)
             return { x, inner.getY(), w, inner.getHeight() };
         x += w + gap;

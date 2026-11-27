@@ -37,6 +37,8 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     {
         if (id == ModuleId::compressor)
             return modulePanel.getCompPanel().chainStatus();
+        if (id == ModuleId::saturation)
+            return modulePanel.getSatPanel().chainStatus();
         if (id != ModuleId::eq)
             return "Activo";
         const auto bands = modulePanel.getEqPanel().getController().getNumActiveBands();

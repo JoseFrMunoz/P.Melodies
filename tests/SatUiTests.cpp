@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 JoseFrMunoz
+// This file is part of P.Melodies. See LICENSE for the full license text.
+//
+// Phase 3 interface tests: the saturation page (layout, controls bound to the selected band),
+// adding and removing bands, crossovers with their limits, drive and level from the display,
+// the wheel, typed crossovers, solo of several bands, the style grid and the chain row.
+
+#include "TestHelpers.h"
+
+#include "PluginEditor.h"
+#include "ui/sat/SatPanel.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace pm;
+using namespace pmtest;
+using param::SatField;
+using dsp::sat::Style;
+
+namespace
+{
+/** An editor at its real size, with the saturation page shown. */
+struct SatUi
+{
+    SatUi()
+    {
+        prepareProcessor (processor, 48000.0, 512, 2);
+        editor.reset (processor.createEditorAndMakeActive());
+        pmEditor().selectModule (ModuleId::saturation);
+        page = &pmEditor().getModulePanel().getSatPanel();
+        page->refresh();
+    }
+    ~SatUi()
+    {
+        if (editor != nullptr)
+            processor.editorBeingDeleted (editor.get());
+    }
+
+    PMelodiesEditor& pmEditor() { return dynamic_cast<PMelodiesEditor&> (*editor); }
+    ui::SatController& controller() { return page->getController(); }
+    ui::SatDisplay& display() { return page->getDisplay(); }
+    float value (const juce::String& id)
+    {
+        auto* p = processor.getState().getParameter (id);
+        return p->convertFrom0to1 (p->getValue());
+    }
+    float band (int b, SatField field) { return value (param::satBandId (b, field)); }
+
+    PMelodiesProcessor processor;
+    std::unique_ptr<juce::AudioProcessorEditor> editor;
+    ui::SatPanel* page = nullptr;
+};
+
+juce::MouseEvent mouseEvent (juce::Component& c, juce::Point<float> position, juce::ModifierKeys mods = {})
+{
+    const auto now = juce::Time::getCurrentTime();
+    return { juce::Desktop::getInstance().getMainMouseSource(), position, mods, juce::MouseInputSource::defaultPressure,
+             0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, position, now, 1, false };
+}
+
+/** A real click (down and up inside), so the button's listeners run synchronously. */
+void click (juce::Button& b)
+{
+    const auto centre = b.getLocalBounds().getCentre().toFloat();
+    auto& component = static_cast<juce::Component&> (b); // the Button overrides are protected
+    component.mouseDown (mouseEvent (b, centre));
+    component.mouseUp (mouseEvent (b, centre));
+}
+
+void drag (juce::Component& c, juce::Point<float> from, juce::Point<float> to, juce::ModifierKeys mods = {})
+{
+    c.mouseDown (mouseEvent (c, from, mods));
+    c.mouseDrag (mouseEvent (c, (from + to) * 0.5f, mods));
+    c.mouseDrag (mouseEvent (c, to, mods));
+    c.mouseUp (mouseEvent (c, to, mods));
+}
+} // namespace
+
+TEST_CASE ("Saturation page: laid out as design 03, inside the panel and without overlaps", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    REQUIRE (page.isVisible());
+    CHECK_FALSE (ui.pmEditor().getModulePanel().getEqPanel().isVisible());
+    CHECK_FALSE (ui.pmEditor().getModulePanel().getCompPanel().isVisible());
+
+    std::vector<juce::Component*> parts { &page.getOversamplingSelector(), &page.getSlopeSelector(), &page.getAddButton(),
+                                          &page.getDisplay(), &page.getStyleButton(), &page.getSoloButton(),
+                                          page.getBypassButton() };
+    for (const auto field : { SatField::drive, SatField::mix, SatField::feedback, SatField::feedbackFrequency, SatField::dynamics,
+                              SatField::level, SatField::low, SatField::mid, SatField::high, SatField::presence })
+        parts.push_back (page.getKnob (field));
+
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        REQUIRE (parts[i] != nullptr);
+        INFO (parts[i]->getTitle() << " " << parts[i]->getBounds().toString());
+        CHECK (page.getLocalBounds().contains (parts[i]->getBounds()));
+        CHECK_FALSE (parts[i]->getBounds().isEmpty());
+        for (size_t j = i + 1; j < parts.size(); ++j)
+            CHECK_FALSE (parts[i]->getBounds().intersects (parts[j]->getBounds()));
+    }
+
+    CHECK (page.getDisplay().getHeight() == ui::SatPanel::displayHeight);
+    CHECK (page.subtitle() == "1 de 6 bandas");
+    CHECK (page.chainStatus() == "1 banda");
+}
+
+TEST_CASE ("Saturation page: + Banda splits the selected band and the new one copies it", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    c.setValue (0, SatField::drive, 6.0f);
+    c.setValue (0, SatField::style, (float) Style::tubeWarm);
+
+    ui.page->getAddButton().onClick();
+    ui.page->refresh();
+    REQUIRE (c.getNumBands() == 2);
+    CHECK (c.getSelectedBand() == 1);
+    // In the middle of 20 Hz … 20 kHz, in octaves.
+    CHECK (c.getCrossovers()[0] == Catch::Approx (std::sqrt (20.0 * 20000.0)).epsilon (1.0e-3));
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (6.0f));
+    CHECK (ui.band (1, SatField::style) == Catch::Approx ((float) Style::tubeWarm));
+    CHECK (ui.page->chainStatus() == "2 bandas");
+    CHECK (ui.page->getKnob (SatField::drive)->getParameter().getParameterID() == "satB2Drive");
+
+    // Split the first band: band 2 moves up to slot 3 with its settings.
+    c.setValue (1, SatField::drive, 12.0f);
+    c.setSelectedBand (0);
+    c.setValue (0, SatField::drive, 3.0f);
+    REQUIRE (c.addBand() == 1);
+    CHECK (c.getNumBands() == 3);
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (3.0f));
+    CHECK (ui.band (2, SatField::drive) == Catch::Approx (12.0f));
+    CHECK (c.getCrossovers()[0] == Catch::Approx (std::sqrt (20.0 * std::sqrt (20.0 * 20000.0))).epsilon (1.0e-3));
+    CHECK (c.getCrossovers()[1] == Catch::Approx (std::sqrt (20.0 * 20000.0)).epsilon (1.0e-3));
+
+    // Up to six; then the button is disabled.
+    while (c.getNumBands() < sat::maxBands)
+        REQUIRE (c.addBand() >= 0);
+    ui.page->refresh();
+    CHECK_FALSE (ui.page->getAddButton().isEnabled());
+    CHECK (c.addBand() == -1);
+    for (int j = 1; j < sat::maxBands - 1; ++j)
+        CHECK (c.getCrossovers()[(size_t) j] / c.getCrossovers()[(size_t) (j - 1)] >= std::pow (2.0, 1.0 / 3.0) * 0.999);
+}
+
+TEST_CASE ("Saturation page: a band too narrow to split makes + Banda split the widest one", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    setParameter (ui.processor, param::satCrossoverId (1), 1000.0f);
+    setParameter (ui.processor, param::satCrossoverId (2), 1400.0f); // band 2: half an octave
+    c.setSelectedBand (1);
+    REQUIRE (c.addBand() >= 0);
+    CHECK (c.getNumBands() == 4);
+    // The widest was the first one (20 Hz … 1 kHz): it was split, the narrow one is intact.
+    CHECK (c.getCrossovers()[0] == Catch::Approx (std::sqrt (20.0 * 1000.0)).epsilon (1.0e-3));
+    CHECK (c.getCrossovers()[1] == Catch::Approx (1000.0).epsilon (1.0e-3));
+    CHECK (c.getCrossovers()[2] == Catch::Approx (1400.0).epsilon (1.0e-3));
+}
+
+TEST_CASE ("Saturation page: removing a band lets its neighbour take its place", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    setParameter (ui.processor, param::id::satBands, 3.0f); // 4 bands
+    for (int j = 0; j < 3; ++j)
+        setParameter (ui.processor, param::satCrossoverId (j + 1), std::array<float, 3> { 100.0f, 1000.0f, 5000.0f }[(size_t) j]);
+    for (int b = 0; b < 4; ++b)
+        c.setValue (b, SatField::drive, (float) (b + 1));
+
+    SECTION ("A middle band: the one below grows up to the next crossover")
+    {
+        c.removeBand (1);
+        CHECK (c.getNumBands() == 3);
+        CHECK (c.getCrossovers()[0] == Catch::Approx (1000.0).epsilon (1.0e-3));
+        CHECK (c.getCrossovers()[1] == Catch::Approx (5000.0).epsilon (1.0e-3));
+        CHECK (ui.band (0, SatField::drive) == Catch::Approx (1.0f));
+        CHECK (ui.band (1, SatField::drive) == Catch::Approx (3.0f));
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (4.0f));
+        CHECK (c.getSelectedBand() == 0);
+    }
+
+    SECTION ("The first band: the second one grows down to 20 Hz")
+    {
+        c.removeBand (0);
+        CHECK (c.getNumBands() == 3);
+        CHECK (c.getCrossovers()[0] == Catch::Approx (1000.0).epsilon (1.0e-3));
+        CHECK (ui.band (0, SatField::drive) == Catch::Approx (2.0f));
+    }
+
+    SECTION ("The last band, with the Supr key on the display")
+    {
+        c.setSelectedBand (3);
+        CHECK (ui.display().keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+        CHECK (c.getNumBands() == 3);
+        CHECK (c.getCrossovers()[1] == Catch::Approx (1000.0).epsilon (1.0e-3));
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (3.0f));
+    }
+
+    SECTION ("With the × that appears over the band's name")
+    {
+        auto& d = ui.display();
+        d.mouseMove (mouseEvent (d, d.bandArea (2).getCentre()));
+        d.mouseDown (mouseEvent (d, d.removeButton (2).getCentre()));
+        CHECK (c.getNumBands() == 3);
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (4.0f));
+    }
+
+    SECTION ("Solo follows the bands that move")
+    {
+        c.setSoloed (3, true);
+        c.removeBand (1);
+        CHECK (c.isSoloed (2));
+        CHECK_FALSE (c.isSoloed (3));
+    }
+
+    SECTION ("The last band cannot go")
+    {
+        for (int i = 0; i < 3; ++i)
+            c.removeBand (0);
+        CHECK (c.getNumBands() == 1);
+        CHECK_FALSE (c.canRemoveBand());
+        c.removeBand (0);
+        CHECK (c.getNumBands() == 1);
+        CHECK_FALSE (ui.display().keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)));
+    }
+}
+
+TEST_CASE ("Saturation page: crossovers drag, stay 1/3 octave apart and can be typed", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    auto& d = ui.display();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    setParameter (ui.processor, param::satCrossoverId (1), 200.0f);
+    setParameter (ui.processor, param::satCrossoverId (2), 2500.0f);
+    ui.page->refresh();
+
+    // Drag the first pill to 600 Hz.
+    const auto pill = d.crossoverPill (0).getCentre();
+    drag (d, pill, { d.xForFrequency (600.0), pill.y });
+    CHECK (c.getCrossovers()[0] == Catch::Approx (600.0).epsilon (0.02));
+
+    // Past the second one: it stops 1/3 octave below it.
+    drag (d, { d.xForFrequency (600.0), pill.y }, { d.xForFrequency (8000.0), pill.y });
+    CHECK (c.getCrossovers()[0] == Catch::Approx (2500.0 / std::pow (2.0, 1.0 / 3.0)).epsilon (1.0e-3));
+
+    // Typed: double click on the pill, then the value.
+    d.mouseDoubleClick (mouseEvent (d, d.crossoverPill (1).getCentre()));
+    CHECK (d.isTypingCrossover());
+    d.applyTypedCrossover (1, "5 kHz");
+    CHECK (c.getCrossovers()[1] == Catch::Approx (5000.0).epsilon (1.0e-3));
+    d.applyTypedCrossover (1, "40000");
+    CHECK (c.getCrossovers()[1] == Catch::Approx (c.topFrequency()).epsilon (1.0e-3));
+    d.applyTypedCrossover (1, "no es un número");
+    CHECK (c.getCrossovers()[1] == Catch::Approx (c.topFrequency()).epsilon (1.0e-3));
+}
+
+TEST_CASE ("Saturation page: drive and level from the display, and the wheel", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    auto& d = ui.display();
+    setParameter (ui.processor, param::id::satBands, 1.0f); // 2 bands
+    setParameter (ui.processor, param::satCrossoverId (1), 1000.0f);
+    ui.page->refresh();
+
+    // Dragging up inside band 2 (away from its level handle) selects it and raises its drive:
+    // 24 dB in 200 px.
+    const auto inBand2 = d.bandArea (1).getCentre().translated (60.0f, 40.0f);
+    drag (d, inBand2, inBand2.translated (0.0f, -50.0f));
+    CHECK (c.getSelectedBand() == 1);
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (6.0f).margin (0.05));
+    CHECK (ui.band (0, SatField::drive) == 0.0f);
+
+    // Fine with Shift: a tenth.
+    drag (d, inBand2, inBand2.translated (0.0f, -50.0f), juce::ModifierKeys::shiftModifier);
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (6.6f).margin (0.05));
+
+    // Wheel: 0.5 dB steps (rounded to them), Shift 0.1 dB.
+    d.wheel (1, 1.0f, false);
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (7.0f).margin (0.01));
+    d.wheel (1, -1.0f, true);
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (6.9f).margin (0.01));
+    for (int i = 0; i < 100; ++i)
+        d.wheel (0, -1.0f, false);
+    CHECK (ui.band (0, SatField::drive) == 0.0f);
+
+    // The handle of the selected band's line: level.
+    const auto handle = d.levelHandle (1);
+    const auto dbPerPixel = 48.0f / (d.yForLevel (-24.0f) - d.yForLevel (24.0f));
+    drag (d, handle, handle.translated (0.0f, 6.0f / dbPerPixel));
+    CHECK (ui.band (1, SatField::level) == Catch::Approx (-6.0f).margin (0.1));
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (6.9f).margin (0.01)); // untouched by the level drag
+}
+
+TEST_CASE ("Saturation page: solo of several bands, toggled or held, cleared when the window closes", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    ui.page->refresh();
+    auto& solo = ui.page->getSoloButton();
+
+    c.setSelectedBand (0);
+    ui.page->refresh();
+    solo.press (0.0);
+    solo.release (0.1); // a click: stays on
+    CHECK (ui.processor.getSaturationSoloMask() == 1u);
+
+    c.setSelectedBand (2);
+    ui.page->refresh();
+    CHECK_FALSE (solo.isOn());
+    solo.press (1.0);
+    solo.release (1.1);
+    CHECK (ui.processor.getSaturationSoloMask() == 0b101u);
+
+    c.setSelectedBand (1);
+    ui.page->refresh();
+    solo.press (2.0); // held: only while pressed
+    CHECK (ui.processor.getSaturationSoloMask() == 0b111u);
+    solo.release (3.0);
+    CHECK (ui.processor.getSaturationSoloMask() == 0b101u);
+
+    // The engine gets it with the parameters.
+    CHECK (ui.processor.getSaturationSoloMask() == 0b101u);
+
+    // Solo is not a parameter: it is not saved, and closing the window turns it off.
+    juce::MemoryBlock state;
+    ui.processor.getStateInformation (state);
+    CHECK_FALSE (state.toString().contains ("Solo"));
+    ui.processor.editorBeingDeleted (ui.editor.get());
+    ui.editor.reset();
+    CHECK (ui.processor.getSaturationSoloMask() == 0u);
+}
+
+TEST_CASE ("Saturation page: the style grid chooses the selected band's style", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    CHECK_FALSE (page.isStyleMenuOpen());
+    page.getStyleButton().onClick();
+    REQUIRE (page.isStyleMenuOpen());
+    auto* menu = page.getStyleMenu();
+    REQUIRE (menu != nullptr);
+    CHECK (menu->getSelected() == Style::tapeWarm);
+    CHECK (page.getLocalBounds().contains (menu->getBounds()));
+
+    // Every style has its own cell inside the grid.
+    for (int s = 0; s < dsp::sat::numStyles; ++s)
+    {
+        const auto cell = menu->itemBounds ((Style) s);
+        CHECK (menu->getLocalBounds().toFloat().contains (cell));
+        CHECK (menu->styleAt (cell.getCentre()) == s);
+    }
+
+    const auto crunch = menu->itemBounds (Style::ampCrunch).getCentre();
+    menu->mouseUp (mouseEvent (*menu, crunch));
+    CHECK (ui.band (0, SatField::style) == Catch::Approx ((float) Style::ampCrunch));
+    CHECK_FALSE (page.isStyleMenuOpen());
+    page.refresh();
+    CHECK (page.getStyleButton().getButtonText() == "Amp crunch");
+
+    // Esc closes it without changing anything.
+    page.openStyleMenu();
+    CHECK (page.getStyleMenu()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (page.isStyleMenuOpen());
+    CHECK (ui.band (0, SatField::style) == Catch::Approx ((float) Style::ampCrunch));
+
+    // Names of the grid.
+    CHECK (ui::styleFamilyName (dsp::sat::Family::tube) == juce::String (juce::CharPointer_UTF8 ("V\xc3\xa1lvula")));
+    CHECK (ui::styleVariantName (Style::transformerThick) == "Grueso");
+    CHECK (param::satStyleNames().size() == dsp::sat::numStyles);
+}
+
+TEST_CASE ("Saturation page: the controls follow the selected band", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    setParameter (ui.processor, param::id::satBands, 1.0f);
+    c.setValue (1, SatField::bypass, 1.0f);
+    c.setSelectedBand (1);
+    ui.page->refresh();
+
+    CHECK (ui.page->getShownBand() == 1);
+    for (const auto field : { SatField::drive, SatField::mix, SatField::feedback, SatField::feedbackFrequency, SatField::dynamics,
+                              SatField::level, SatField::low, SatField::mid, SatField::high, SatField::presence })
+        CHECK (ui.page->getKnob (field)->getParameter().getParameterID() == param::satBandId (1, field));
+    CHECK (ui.page->getBypassButton()->getToggleState());
+
+    click (*ui.page->getBypassButton());
+    CHECK (ui.band (1, SatField::bypass) == 0.0f);
+
+    // The knob texts as in the design.
+    c.setValue (1, SatField::drive, 6.5f);
+    c.setValue (1, SatField::level, -1.0f);
+    c.setValue (1, SatField::low, 1.0f);
+    c.setValue (1, SatField::feedbackFrequency, 1200.0f);
+    CHECK (ui.page->getKnob (SatField::drive)->getValueText() == "6,5 dB");
+    CHECK (ui.page->getKnob (SatField::level)->getValueText() == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "1,0 dB")));
+    CHECK (ui.page->getKnob (SatField::low)->getValueText() == "+1,0");
+    CHECK (ui.page->getKnob (SatField::feedbackFrequency)->getValueText().startsWith ("1,2"));
+}
+
+TEST_CASE ("Saturation page: a drive set in the display changes the sound", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    const auto input = makeSine (2, 24000, 1000.0, 48000.0, 0.5f);
+    const auto clean = runProcessor (ui.processor, input, blockSizes (24000, 512, 512));
+
+    auto& d = ui.display();
+    const auto inBand = d.bandArea (0).getCentre().translated (80.0f, 60.0f); // away from the level handle
+    drag (d, inBand, inBand.translated (0.0f, -150.0f)); // 18 dB
+    REQUIRE (ui.band (0, SatField::drive) > 17.0f);
+
+    const auto driven = runProcessor (ui.processor, input, blockSizes (24000, 512, 512));
+    auto difference = 0.0f;
+    for (int i = 12000; i < 24000; ++i)
+        difference = juce::jmax (difference, std::abs (driven.getSample (0, i) - clean.getSample (0, i)));
+    CHECK (difference > 0.01f);
+}

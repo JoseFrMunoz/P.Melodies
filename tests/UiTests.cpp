@@ -551,6 +551,41 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
         pm.selectModule (ModuleId::eq);
     }
 
+    // Saturation page as in design 03: three bands, the middle one selected; then its style grid (03b).
+    {
+        using param::SatField;
+        const auto band = [&] (int b, SatField field, float value) { setParameter (processor, param::satBandId (b, field), value); };
+        setParameter (processor, param::id::satBands, 2.0f);
+        setParameter (processor, param::satCrossoverId (1), 200.0f);
+        setParameter (processor, param::satCrossoverId (2), 2500.0f);
+        band (0, SatField::style, (float) dsp::sat::Style::tapeWarm);
+        band (0, SatField::drive, 3.0f);
+        band (0, SatField::level, -4.0f);
+        band (1, SatField::style, (float) dsp::sat::Style::tubeWarm);
+        band (1, SatField::drive, 6.5f);
+        band (1, SatField::mix, 80.0f);
+        band (1, SatField::feedbackFrequency, 1200.0f);
+        band (1, SatField::level, -1.0f);
+        band (1, SatField::low, 1.0f);
+        band (1, SatField::high, -2.0f);
+        band (1, SatField::presence, 0.5f);
+        band (2, SatField::style, (float) dsp::sat::Style::softSubtle);
+        band (2, SatField::drive, 4.0f);
+        band (2, SatField::level, 3.0f);
+        pm.selectModule (ModuleId::saturation);
+        auto& page = pm.getModulePanel().getSatPanel();
+        page.getController().setSelectedBand (1);
+        runProcessor (processor, makeNoise (2, 48000, 0.2f), blockSizes (48000, 512));
+        pm.refresh();
+        pm.getChainPanel().refreshStatus();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "03-saturacion");
+
+        page.openStyleMenu();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "03b-saturacion-estilos");
+        page.closeStyleMenu();
+        pm.selectModule (ModuleId::eq);
+    }
+
     // Component gallery: standard knobs with module colours, selector, dropdown, switch.
     {
         struct Gallery final : juce::Component

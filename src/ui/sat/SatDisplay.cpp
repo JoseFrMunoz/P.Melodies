@@ -1,0 +1,514 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 JoseFrMunoz
+// This file is part of P.Melodies. See LICENSE for the full license text.
+
+#include "ui/sat/SatDisplay.h"
+
+#include "PluginProcessor.h"
+#include "core/ValueFormat.h"
+#include "ui/Icons.h"
+#include "ui/theme/LookAndFeel.h"
+
+namespace pm::ui
+{
+
+namespace
+{
+using param::SatField;
+
+juce::String text (const char* utf8) { return juce::String (juce::CharPointer_UTF8 (utf8)); }
+
+constexpr double lowestHz = 20.0, highestHz = 20000.0;
+constexpr float levelTop = 52.0f;      // +24 dB
+constexpr float levelBottomGap = 42.0f; // −24 dB, above the crossover pills
+constexpr float pillHeight = 18.0f;
+constexpr float pillBottomGap = 12.0f;
+constexpr float handleRadius = 5.0f;
+constexpr float crossoverHit = 5.0f;
+constexpr int spectrumStep = 3;
+constexpr double analyserTopDb = 6.0, analyserBottomDb = -84.0;
+constexpr std::array<double, 6> gridHz { 50.0, 100.0, 500.0, 1000.0, 5000.0, 10000.0 };
+
+juce::String driveText (float db) { return "Drive " + format::number (db, 1) + " dB"; }
+} // namespace
+
+SatDisplay::SatDisplay (SatController& c) : controller (c)
+{
+    setTitle (text ("Bandas de la saturaci\xc3\xb3n"));
+    setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (true);
+}
+
+SatDisplay::~SatDisplay() = default;
+
+//==============================================================================
+float SatDisplay::xForFrequency (double hz) const noexcept
+{
+    return (float) (getWidth() * std::log (juce::jlimit (lowestHz, highestHz, hz) / lowestHz) / std::log (highestHz / lowestHz));
+}
+
+double SatDisplay::frequencyForX (float x) const noexcept
+{
+    return lowestHz * std::pow (highestHz / lowestHz, juce::jlimit (0.0, 1.0, (double) x / juce::jmax (1, getWidth())));
+}
+
+juce::Rectangle<float> SatDisplay::bandArea (int band) const
+{
+    const auto count = controller.getNumBands();
+    const auto left = band <= 0 ? 0.0f : xForFrequency (controller.lowerEdge (band));
+    const auto right = band >= count - 1 ? (float) getWidth() : xForFrequency (controller.upperEdge (band));
+    return { left, 0.0f, juce::jmax (0.0f, right - left), (float) getHeight() };
+}
+
+int SatDisplay::bandAt (juce::Point<float> position) const
+{
+    for (int b = 0; b < controller.getNumBands(); ++b)
+        if (const auto area = bandArea (b); position.x >= area.getX() && position.x < area.getRight())
+            return b;
+    return controller.getNumBands() - 1;
+}
+
+juce::Rectangle<float> SatDisplay::crossoverPill (int crossover) const
+{
+    const auto hz = controller.getCrossovers()[(size_t) crossover];
+    const auto width = textWidth (themeOf (*this).mono (10.0f), format::frequency (hz)) + 16.0f;
+    return juce::Rectangle<float> (width, pillHeight)
+        .withCentre ({ xForFrequency (hz), (float) getHeight() - pillBottomGap - pillHeight * 0.5f });
+}
+
+int SatDisplay::crossoverAt (juce::Point<float> position) const
+{
+    // Pills first (they are wider than the lines), the nearest line otherwise.
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+        if (crossoverPill (j).expanded (2.0f).contains (position))
+            return j;
+
+    auto best = -1;
+    auto bestDistance = crossoverHit;
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+    {
+        const auto distance = std::abs (position.x - xForFrequency (controller.getCrossovers()[(size_t) j]));
+        if (distance <= bestDistance)
+        {
+            bestDistance = distance;
+            best = j;
+        }
+    }
+    return best;
+}
+
+juce::Rectangle<float> SatDisplay::removeButton (int band) const
+{
+    const auto area = bandArea (band);
+    const auto style = param::satStyleNames()[(int) controller.getBand (band).style];
+    const auto name = juce::String (band + 1) + text (" \xc2\xb7 ") + style;
+    const auto nameWidth = textWidth (themeOf (*this).ui (11.0f, Weight::semiBold), name);
+    const auto x = juce::jmin (area.getX() + 12.0f + nameWidth + 6.0f, area.getRight() - 18.0f);
+    return juce::Rectangle<float> (x, 9.0f, 14.0f, 14.0f);
+}
+
+float SatDisplay::yForLevel (float db) const noexcept
+{
+    const auto bottom = (float) getHeight() - levelBottomGap;
+    return juce::jmap (juce::jlimit (-sat::maxLevelDb, sat::maxLevelDb, db), -sat::maxLevelDb, sat::maxLevelDb, bottom, levelTop);
+}
+
+float SatDisplay::levelForY (float y) const noexcept
+{
+    const auto bottom = (float) getHeight() - levelBottomGap;
+    return juce::jlimit (-sat::maxLevelDb, sat::maxLevelDb, juce::jmap (y, bottom, levelTop, -sat::maxLevelDb, sat::maxLevelDb));
+}
+
+juce::Point<float> SatDisplay::levelHandle (int band) const
+{
+    return { bandArea (band).getCentreX(), yForLevel (controller.getBand (band).levelDb) };
+}
+
+float SatDisplay::driveFillHeight (float driveDb) const noexcept
+{
+    // Square root: the first dB of drive are already visible.
+    return std::sqrt (juce::jlimit (0.0f, 1.0f, driveDb / sat::maxDriveDb)) * ((float) getHeight() - 12.0f);
+}
+
+//==============================================================================
+void SatDisplay::refresh()
+{
+    auto& tap = controller.getProcessor().getEngine().getSaturationAnalyzer();
+    if (! juce::exactlyEqual (analyser.getSampleRate(), tap.getSampleRate()) && tap.getSampleRate() > 0.0)
+        analyser.prepare (tap.getSampleRate());
+    auto changed = analyser.update (tap);
+
+    // Everything the display shows, so changes from the host repaint it too.
+    juce::String state;
+    state << controller.getNumBands() << '/' << controller.getSelectedBand() << '/' << (int) controller.getSoloMask();
+    for (const auto hz : controller.getCrossovers())
+        state << '/' << hz;
+    for (int b = 0; b < controller.getNumBands(); ++b)
+    {
+        const auto band = controller.getBand (b);
+        state << '/' << (int) band.style << ':' << band.driveDb << ':' << band.levelDb << ':' << (int) band.bypassed;
+    }
+    if (state != shownState)
+    {
+        shownState = state;
+        changed = true;
+    }
+
+    if (changed)
+        repaint();
+}
+
+//==============================================================================
+void SatDisplay::paint (juce::Graphics& g)
+{
+    const auto& theme = themeOf (*this);
+    const auto& c = theme.colours;
+    const auto copper = theme.moduleColour (ModuleId::saturation);
+    const auto bounds = getLocalBounds().toFloat();
+    const auto height = bounds.getHeight();
+
+    g.setColour (c.window);
+    g.fillRoundedRectangle (bounds, 8.0f);
+
+    {
+        juce::Graphics::ScopedSaveState clip (g);
+        juce::Path outline;
+        outline.addRoundedRectangle (bounds, 8.0f);
+        g.reduceClipRegion (outline);
+
+        g.setColour (c.grid);
+        for (const auto hz : gridHz)
+            g.drawVerticalLine (juce::roundToInt (xForFrequency (hz)), 0.0f, height);
+
+        // Output spectrum, faint.
+        if (analyser.getSampleRate() > 0.0)
+        {
+            juce::Path spectrum;
+            const auto toY = [&] (float db)
+            { return (float) juce::jmap ((double) db, analyserBottomDb, analyserTopDb, (double) height, 0.0); };
+            spectrum.startNewSubPath (0.0f, height);
+            for (int x = 0; x <= getWidth(); x += spectrumStep)
+                spectrum.lineTo ((float) x, juce::jlimit (0.0f, height, toY (analyser.levelAt (frequencyForX ((float) x)))));
+            spectrum.lineTo (bounds.getRight(), height);
+            spectrum.closeSubPath();
+            g.setColour (c.text.withAlpha (0.06f));
+            g.fillPath (spectrum);
+        }
+
+        const auto count = controller.getNumBands();
+        const auto selected = controller.getSelectedBand();
+        const auto soloActive = (controller.getSoloMask() & ((1u << (unsigned) count) - 1u)) != 0;
+        const auto styles = param::satStyleNames();
+
+        for (int b = 0; b < count; ++b)
+        {
+            const auto band = controller.getBand (b);
+            const auto area = bandArea (b);
+            const auto isSelected = b == selected;
+            const auto heard = ! soloActive || controller.isSoloed (b);
+            const auto dim = heard ? 1.0f : 0.4f;
+
+            if (isSelected)
+            {
+                g.setColour (copper.withAlpha (0.07f));
+                g.fillRect (area);
+            }
+
+            // Drive.
+            const auto fill = driveFillHeight (band.driveDb);
+            if (fill > 0.5f)
+            {
+                const auto colour = band.bypassed ? c.textDim.withAlpha (0.12f) : copper.withAlpha ((isSelected ? 0.32f : 0.16f) * dim);
+                g.setColour (colour);
+                g.fillRect (area.withTop (height - fill));
+            }
+
+            // Level line, and the handle of the selected band.
+            const auto inset = juce::jmin (20.0f, area.getWidth() * 0.15f);
+            const auto y = yForLevel (band.levelDb);
+            g.setColour (c.text.withAlpha ((isSelected ? 1.0f : 0.45f) * dim));
+            g.drawLine (area.getX() + inset, y, area.getRight() - inset, y, 2.0f);
+            if (isSelected)
+                g.fillEllipse (juce::Rectangle<float> (handleRadius * 2.0f, handleRadius * 2.0f).withCentre (levelHandle (b)));
+
+            // Name, style and drive.
+            auto label = area.reduced (12.0f, 0.0f).withTrimmedTop (9.0f);
+            if (label.getWidth() > 10.0f)
+            {
+                const auto name = juce::String (b + 1) + text (" \xc2\xb7 ") + styles[(int) band.style];
+                g.setColour ((isSelected ? copper.interpolatedWith (c.text, 0.5f) : c.textSecondary).withMultipliedAlpha (dim));
+                g.setFont (isSelected ? theme.ui (11.0f, Weight::semiBold) : theme.ui (11.0f));
+                g.drawText (name, label.removeFromTop (14.0f), juce::Justification::centredLeft, true);
+
+                auto second = band.bypassed ? juce::String ("Bypass") : driveText (band.driveDb);
+                if (controller.isSoloed (b))
+                    second << text (" \xc2\xb7 Solo");
+                g.setColour ((isSelected ? c.textSecondary : c.textMuted).withMultipliedAlpha (dim));
+                g.setFont (theme.mono (10.0f));
+                g.drawText (second, label.removeFromTop (14.0f), juce::Justification::centredLeft, true);
+            }
+
+            // × to remove it, while the cursor is over the band.
+            if (b == hoveredBand && controller.canRemoveBand() && drag == Drag::none)
+            {
+                const auto r = removeButton (b);
+                g.setColour (hoveringRemove ? copper : c.elevated);
+                g.fillEllipse (r);
+                icons::draw (g, icons::Icon::close, r, 10.0f, hoveringRemove ? c.onAccent : c.textSecondary, 1.6f);
+            }
+        }
+
+        // Crossovers.
+        const auto crossovers = controller.getCrossovers();
+        for (int j = 0; j < count - 1; ++j)
+        {
+            const auto x = xForFrequency (crossovers[(size_t) j]);
+            const auto active = j == hoveredCrossover || (drag == Drag::crossover && j == dragTarget);
+            g.setColour (active ? copper.brighter (0.3f) : copper);
+            g.drawLine (x, 0.0f, x, height, active ? 2.0f : 1.5f);
+
+            if (typedCrossover == j && crossoverEditor != nullptr)
+                continue;
+            const auto pill = crossoverPill (j);
+            g.fillRoundedRectangle (pill, pillHeight * 0.5f);
+            g.setColour (c.onAccent);
+            g.setFont (theme.mono (10.0f));
+            g.drawText (format::frequency (crossovers[(size_t) j]), pill, juce::Justification::centred, false);
+        }
+    }
+
+    g.setColour (c.borderSubtle);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
+}
+
+void SatDisplay::resized()
+{
+    if (crossoverEditor != nullptr && typedCrossover >= 0)
+        crossoverEditor->setBounds (crossoverPill (typedCrossover).expanded (10.0f, 3.0f).toNearestInt());
+}
+
+//==============================================================================
+void SatDisplay::mouseMove (const juce::MouseEvent& e)
+{
+    const auto crossover = crossoverAt (e.position);
+    const auto band = bandAt (e.position);
+    const auto overRemove = crossover < 0 && controller.canRemoveBand() && removeButton (band).expanded (2.0f).contains (e.position);
+    const auto overHandle = crossover < 0 && band == controller.getSelectedBand()
+                            && levelHandle (band).getDistanceFrom (e.position) <= handleRadius + 4.0f;
+
+    setMouseCursor (crossover >= 0 ? juce::MouseCursor::LeftRightResizeCursor
+                    : overRemove   ? juce::MouseCursor::PointingHandCursor
+                                   : juce::MouseCursor::UpDownResizeCursor);
+    juce::ignoreUnused (overHandle);
+
+    if (crossover != hoveredCrossover || band != hoveredBand || overRemove != hoveringRemove)
+    {
+        hoveredCrossover = crossover;
+        hoveredBand = band;
+        hoveringRemove = overRemove;
+        repaint();
+    }
+}
+
+void SatDisplay::mouseExit (const juce::MouseEvent&)
+{
+    hoveredCrossover = hoveredBand = -1;
+    hoveringRemove = false;
+    repaint();
+}
+
+void SatDisplay::mouseDown (const juce::MouseEvent& e)
+{
+    if (crossoverEditor != nullptr)
+        finishTypingCrossover();
+
+    drag = Drag::none;
+    dragTarget = -1;
+    lastDragY = dragStartY = e.position.y;
+
+    if (const auto crossover = crossoverAt (e.position); crossover >= 0)
+    {
+        drag = Drag::crossover;
+        dragTarget = crossover;
+        controller.beginCrossoverGesture (crossover);
+        repaint();
+        return;
+    }
+
+    const auto band = bandAt (e.position);
+
+    if (controller.canRemoveBand() && removeButton (band).expanded (2.0f).contains (e.position))
+    {
+        controller.removeBand (band);
+        hoveredBand = -1;
+        hoveringRemove = false;
+        repaint();
+        return;
+    }
+
+    if (band == controller.getSelectedBand() && levelHandle (band).getDistanceFrom (e.position) <= handleRadius + 4.0f)
+    {
+        drag = Drag::level;
+        dragTarget = band;
+        dragStartValue = controller.getBand (band).levelDb;
+        controller.beginGesture (band, SatField::level);
+        return;
+    }
+
+    controller.setSelectedBand (band);
+    drag = Drag::drive;
+    dragTarget = band;
+    dragStartValue = controller.getBand (band).driveDb;
+    controller.beginGesture (band, SatField::drive);
+    repaint();
+}
+
+void SatDisplay::mouseDrag (const juce::MouseEvent& e)
+{
+    const auto fine = e.mods.isCtrlDown() || e.mods.isCommandDown() || e.mods.isShiftDown();
+
+    switch (drag)
+    {
+        case Drag::crossover:
+            controller.setCrossoverInGesture (dragTarget, frequencyForX (e.position.x));
+            break;
+
+        case Drag::drive:
+        {
+            const auto delta = (lastDragY - e.position.y) / pixelsForFullDrive * sat::maxDriveDb * (fine ? 0.1f : 1.0f);
+            dragStartValue = juce::jlimit (0.0f, sat::maxDriveDb, dragStartValue + delta);
+            controller.setValueInGesture (dragTarget, SatField::drive, dragStartValue);
+            break;
+        }
+
+        case Drag::level:
+        {
+            const auto dbPerPixel = 2.0f * sat::maxLevelDb / ((float) getHeight() - levelBottomGap - levelTop);
+            const auto delta = (lastDragY - e.position.y) * dbPerPixel * (fine ? 0.1f : 1.0f);
+            dragStartValue = juce::jlimit (-sat::maxLevelDb, sat::maxLevelDb, dragStartValue + delta);
+            controller.setValueInGesture (dragTarget, SatField::level, dragStartValue);
+            break;
+        }
+
+        case Drag::none:
+            break;
+    }
+
+    lastDragY = e.position.y;
+    repaint();
+}
+
+void SatDisplay::mouseUp (const juce::MouseEvent&)
+{
+    switch (drag)
+    {
+        case Drag::crossover: controller.endCrossoverGesture (dragTarget); break;
+        case Drag::drive:     controller.endGesture (dragTarget, SatField::drive); break;
+        case Drag::level:     controller.endGesture (dragTarget, SatField::level); break;
+        case Drag::none:      break;
+    }
+    drag = Drag::none;
+    dragTarget = -1;
+    repaint();
+}
+
+void SatDisplay::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+        if (crossoverPill (j).expanded (2.0f).contains (e.position))
+        {
+            beginTypingCrossover (j);
+            return;
+        }
+}
+
+void SatDisplay::wheel (int band, float delta, bool fine)
+{
+    if (band < 0 || ! (std::abs (delta) > 0.0f))
+        return;
+    const auto step = (fine ? fineWheelStepDb : wheelStepDb) * (delta > 0.0f ? 1.0f : -1.0f);
+    const auto drive = controller.getBand (band).driveDb;
+    // Whole steps, so a few notches always land on round values.
+    const auto stepSize = fine ? fineWheelStepDb : wheelStepDb;
+    const auto target = juce::jlimit (0.0f, sat::maxDriveDb, std::round ((drive + step) / stepSize) * stepSize);
+    controller.setValue (band, SatField::drive, target);
+}
+
+void SatDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+{
+    const auto delta = details.isReversed ? -details.deltaY : details.deltaY;
+    wheel (bandAt (e.position), delta, e.mods.isShiftDown());
+    repaint();
+}
+
+bool SatDisplay::keyPressed (const juce::KeyPress& key)
+{
+    // Only the keys the display uses: everything else goes on to FL Studio (the space bar…).
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && controller.canRemoveBand())
+    {
+        controller.removeBand (controller.getSelectedBand());
+        repaint();
+        return true;
+    }
+    return false;
+}
+
+//==============================================================================
+void SatDisplay::beginTypingCrossover (int crossover)
+{
+    if (crossover < 0 || crossover >= controller.getNumBands() - 1)
+        return;
+
+    typedCrossover = crossover;
+    crossoverEditor = std::make_unique<juce::TextEditor>();
+    auto& editor = *crossoverEditor;
+    editor.setTitle ("Frecuencia del crossover");
+    editor.setFont (themeOf (*this).mono (11.0f));
+    editor.setJustification (juce::Justification::centred);
+    editor.setText (format::frequency (controller.getCrossovers()[(size_t) crossover]), false);
+    editor.onReturnKey = [this] { finishTypingCrossover(); };
+    editor.onEscapeKey = [this]
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SatDisplay> (this)]
+                                         {
+                                             if (safe != nullptr)
+                                             {
+                                                 safe->crossoverEditor.reset();
+                                                 safe->typedCrossover = -1;
+                                                 safe->repaint();
+                                             }
+                                         });
+    };
+    editor.onFocusLost = [this] { finishTypingCrossover(); };
+    addAndMakeVisible (editor);
+    resized();
+    editor.grabKeyboardFocus();
+    editor.selectAll();
+    repaint();
+}
+
+void SatDisplay::applyTypedCrossover (int crossover, const juce::String& typed)
+{
+    const auto hz = format::parseFrequency (typed);
+    if (hz > 0.0 && std::isfinite (hz))
+        controller.setCrossover (crossover, hz);
+}
+
+void SatDisplay::finishTypingCrossover()
+{
+    if (crossoverEditor == nullptr)
+        return;
+    applyTypedCrossover (typedCrossover, crossoverEditor->getText());
+    typedCrossover = -1;
+
+    // The editor may be calling us from one of its own callbacks: delete it afterwards.
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SatDisplay> (this),
+                                      editor = std::shared_ptr<juce::TextEditor> (crossoverEditor.release())] () mutable
+                                     {
+                                         editor.reset();
+                                         if (safe != nullptr)
+                                             safe->repaint();
+                                     });
+}
+
+} // namespace pm::ui

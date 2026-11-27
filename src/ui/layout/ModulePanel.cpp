@@ -10,10 +10,11 @@
 namespace pm::ui
 {
 
-ModulePanel::ModulePanel (PMelodiesProcessor& processor) : eqPanel (processor), compPanel (processor)
+ModulePanel::ModulePanel (PMelodiesProcessor& processor) : eqPanel (processor), compPanel (processor), satPanel (processor)
 {
     addChildComponent (eqPanel);
     addChildComponent (compPanel);
+    addChildComponent (satPanel);
     setModule (ModuleId::eq);
 }
 
@@ -23,6 +24,7 @@ void ModulePanel::setModule (ModuleId id)
     setTitle (moduleInfo (id).title);
     eqPanel.setVisible (id == ModuleId::eq);
     compPanel.setVisible (id == ModuleId::compressor);
+    satPanel.setVisible (id == ModuleId::saturation);
     repaint();
 }
 
@@ -35,12 +37,16 @@ void ModulePanel::refresh()
     compPanel.updateMeter();
     if (compPanel.isVisible())
         compPanel.refresh();
+
+    if (satPanel.isVisible())
+        satPanel.refresh();
 }
 
 void ModulePanel::resized()
 {
     eqPanel.setBounds (getLocalBounds());
     compPanel.setBounds (getLocalBounds());
+    satPanel.setBounds (getLocalBounds());
 }
 
 void ModulePanel::paint (juce::Graphics& g)
@@ -50,7 +56,7 @@ void ModulePanel::paint (juce::Graphics& g)
     const auto info = moduleInfo (module);
 
     g.fillAll (c.background);
-    if (module == ModuleId::eq || module == ModuleId::compressor)
+    if (module == ModuleId::eq || module == ModuleId::compressor || module == ModuleId::saturation)
         return; // these pages draw themselves
 
     // Header row: colour, title, status (padding 14 16, as in the design).

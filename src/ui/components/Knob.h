@@ -31,7 +31,8 @@ public:
     {
         standard, // 46 px dial with pointer, value and label underneath
         compact,  // 32 px dial without pointer (footer); text is drawn by the parent
-        valueOnly // just the value text, with the same interactions (settings panel)
+        valueOnly, // just the value text, with the same interactions (settings panel)
+        inlineRow  // 30 px dial with pointer, label and value to its right (saturation tone)
     };
 
     using Formatter = std::function<juce::String (float value)>;
