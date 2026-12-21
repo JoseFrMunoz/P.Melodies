@@ -55,14 +55,98 @@ private:
 
 //==============================================================================
 Knob::Knob (juce::RangedAudioParameter& p, juce::String labelText, Style knobStyle)
-    : parameter (p),
-      attachment (p, [this] (float) { repaint(); }, nullptr),
+    : parameter (&p),
+      attachment (std::make_unique<juce::ParameterAttachment> (p, [this] (float) { repaint(); }, nullptr)),
       label (std::move (labelText)),
       style (knobStyle)
 {
     setTitle (label.isNotEmpty() ? label : p.getName (64));
     setRepaintsOnMouseActivity (false);
-    attachment.sendInitialUpdate();
+    attachment->sendInitialUpdate();
+}
+
+Knob::Knob (Value value, juce::String labelText, Style knobStyle)
+    : plain (std::move (value)),
+      label (std::move (labelText)),
+      style (knobStyle)
+{
+    jassert (plain.get != nullptr && plain.set != nullptr);
+    setTitle (label);
+    setRepaintsOnMouseActivity (false);
+    shownValue = plain.get();
+}
+
+void Knob::refresh()
+{
+    if (parameter != nullptr)
+        return; // the attachment repaints
+    const auto value = plain.get();
+    if (! juce::exactlyEqual (value, shownValue))
+    {
+        shownValue = value;
+        repaint();
+    }
+}
+
+float Knob::getValue() const
+{
+    return parameter != nullptr ? parameter->convertFrom0to1 (parameter->getValue()) : plain.get();
+}
+
+float Knob::getNormalisedValue() const
+{
+    return parameter != nullptr ? parameter->getValue() : plain.range.convertTo0to1 (plain.range.snapToLegalValue (plain.get()));
+}
+
+const juce::NormalisableRange<float>& Knob::getRange() const noexcept
+{
+    return parameter != nullptr ? parameter->getNormalisableRange() : plain.range;
+}
+
+void Knob::beginGesture()
+{
+    if (attachment != nullptr)
+        attachment->beginGesture();
+}
+
+void Knob::endGesture()
+{
+    if (attachment != nullptr)
+        attachment->endGesture();
+    else
+        plain.set (plain.get(), true);
+}
+
+void Knob::setValueAsPartOfGesture (float value)
+{
+    if (attachment != nullptr)
+        attachment->setValueAsPartOfGesture (value);
+    else
+    {
+        plain.set (plain.range.snapToLegalValue (value), false);
+        refresh();
+    }
+}
+
+void Knob::setValueAsCompleteGesture (float value)
+{
+    if (attachment != nullptr)
+        attachment->setValueAsCompleteGesture (value);
+    else
+    {
+        plain.set (plain.range.snapToLegalValue (value), true);
+        refresh();
+    }
+}
+
+float Knob::valueForText (const juce::String& text) const
+{
+    if (parameter != nullptr)
+        return parameter->convertFrom0to1 (parameter->getValueForText (text));
+    if (plain.fromText)
+        return plain.fromText (text);
+    // Default: the number in the text ("12,5 ms" → 12.5), clamped to the range.
+    return plain.range.snapToLegalValue (text.replaceCharacter (',', '.').retainCharacters ("0123456789.-").getFloatValue());
 }
 
 Knob::~Knob()
@@ -84,16 +168,19 @@ void Knob::setFormatter (Formatter newFormatter)
 
 juce::String Knob::getValueText() const
 {
-    const auto value = parameter.convertFrom0to1 (parameter.getValue());
+    const auto value = getValue();
 
     if (formatter)
         return formatter (value);
 
-    auto text = parameter.getCurrentValueAsText();
+    if (parameter == nullptr)
+        return plain.toText ? plain.toText (value) : juce::String (value);
+
+    auto text = parameter->getCurrentValueAsText();
     if (text.startsWithChar ('-'))
         text = format::unicodeMinus() + text.substring (1);
 
-    const auto unit = parameter.getLabel();
+    const auto unit = parameter->getLabel();
     return unit.isNotEmpty() ? text + " " + unit : text;
 }
 
@@ -148,7 +235,7 @@ void Knob::paint (juce::Graphics& g)
         {
             g.setColour (dragging || hovering ? arcColour : c.text);
             g.setFont (theme.mono (11.0f));
-            g.drawText (getValueText(), getLocalBounds(), juce::Justification::centredRight, false);
+            g.drawText (getValueText(), getLocalBounds(), valueJustification, false);
         }
         return;
     }
@@ -275,7 +362,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
     dragging = true;
     lastDragY = e.position.y;
     dragValue = getNormalisedValue();
-    attachment.beginGesture();
+    beginGesture();
     showBubble();
     repaint();
 }
@@ -298,14 +385,18 @@ void Knob::mouseUp (const juce::MouseEvent&)
         return;
 
     dragging = false;
-    attachment.endGesture();
+    endGesture();
     hideBubble();
     repaint();
 }
 
 void Knob::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (isEnabled() && ! e.mods.isAltDown())
+    if (! isEnabled() || e.mods.isAltDown())
+        return;
+    if (doubleClickTypes)
+        beginTyping();
+    else
         resetToDefault();
 }
 
@@ -321,31 +412,34 @@ void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
     const auto fine = e.mods.isCtrlDown() || e.mods.isCommandDown();
     const auto step = wheelStep * (fine ? fineFactor : 1.0f) * direction;
 
-    const auto& range = parameter.getNormalisableRange();
-    const auto current = parameter.convertFrom0to1 (getNormalisedValue());
-    auto target = parameter.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, getNormalisedValue() + step));
+    const auto& range = getRange();
+    const auto current = range.convertFrom0to1 (getNormalisedValue());
+    auto target = range.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, getNormalisedValue() + step));
 
     // Always move at least one step of the parameter, even with very fine wheels.
     if (range.interval > 0.0f && std::abs (target - current) < range.interval * 0.5f)
         target = juce::jlimit (range.start, range.end, current + range.interval * direction);
 
-    attachment.setValueAsCompleteGesture (target);
+    setValueAsCompleteGesture (target);
 }
 
 //==============================================================================
 void Knob::setNormalisedValueAsPartOfGesture (float normalised)
 {
-    attachment.setValueAsPartOfGesture (parameter.convertFrom0to1 (normalised));
+    setValueAsPartOfGesture (getRange().convertFrom0to1 (normalised));
 }
 
 void Knob::setNormalisedValueAsCompleteGesture (float normalised)
 {
-    attachment.setValueAsCompleteGesture (parameter.convertFrom0to1 (normalised));
+    setValueAsCompleteGesture (getRange().convertFrom0to1 (normalised));
 }
 
 void Knob::resetToDefault()
 {
-    setNormalisedValueAsCompleteGesture (parameter.getDefaultValue());
+    if (parameter != nullptr)
+        setNormalisedValueAsCompleteGesture (parameter->getDefaultValue());
+    else
+        setValueAsCompleteGesture (plain.defaultValue);
 }
 
 void Knob::showBubble()
@@ -393,9 +487,9 @@ void Knob::beginTyping()
     editor->setFont (theme.mono (11.0f));
     editor->setJustification (juce::Justification::centred);
     editor->setIndents (2, 1);
-    editor->setText (parameter.getCurrentValueAsText(), false);
+    editor->setText (parameter != nullptr ? parameter->getCurrentValueAsText() : getValueText(), false);
     if (style == Style::valueOnly)
-        editor->setJustification (juce::Justification::centredRight);
+        editor->setJustification (valueJustification);
     editor->setTitle (getTitle());
     editor->onReturnKey = [this] { finishTyping (true); };
     editor->onEscapeKey = [this] { finishTyping (false); };
@@ -416,7 +510,7 @@ void Knob::finishTyping (bool apply)
     {
         const auto text = editor->getText().trim();
         if (text.isNotEmpty())
-            attachment.setValueAsCompleteGesture (parameter.convertFrom0to1 (parameter.getValueForText (text)));
+            setValueAsCompleteGesture (valueForText (text));
     }
 
     // The editor may be calling us from one of its own callbacks: delete it afterwards.
@@ -437,12 +531,12 @@ std::unique_ptr<juce::AccessibilityHandler> Knob::createAccessibilityHandler()
         explicit ValueInterface (Knob& k) : knob (k) {}
 
         bool isReadOnly() const override { return false; }
-        double getCurrentValue() const override { return knob.parameter.convertFrom0to1 (knob.parameter.getValue()); }
-        void setValue (double newValue) override { knob.attachment.setValueAsCompleteGesture ((float) newValue); }
+        double getCurrentValue() const override { return knob.getValue(); }
+        void setValue (double newValue) override { knob.setValueAsCompleteGesture ((float) newValue); }
 
         AccessibleValueRange getRange() const override
         {
-            const auto& r = knob.parameter.getNormalisableRange();
+            const auto& r = knob.getRange();
             return { { r.start, r.end }, r.interval };
         }
 
