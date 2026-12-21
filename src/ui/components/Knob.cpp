@@ -19,6 +19,8 @@ constexpr float sweepAngle = juce::MathConstants<float>::pi * 1.5f;
 constexpr int standardDial = 40;
 constexpr int compactDial = 32;
 constexpr int inlineDial = 30;
+constexpr int modulationDotsRoom = 14; // beside the label of a standard knob
+constexpr float modulationDotStep = 8.0f;
 constexpr int valueHeight = 14;
 constexpr int labelHeight = 12;
 } // namespace
@@ -200,7 +202,60 @@ juce::Rectangle<int> Knob::getPreferredBounds() const
 
     const auto& theme = themeOf (*this);
     const auto labelWidth = (int) std::ceil (textWidth (theme.label(), label.toUpperCase()));
-    return { juce::jmax (60, labelWidth + 4), standardDial + 4 + valueHeight + 3 + labelHeight };
+    // Room for the modulation dots on both sides, so the label stays centred.
+    return { juce::jmax (60, labelWidth + 4 + (modulatable ? 2 * modulationDotsRoom : 0)), standardDial + 4 + valueHeight + 3 + labelHeight };
+}
+
+void Knob::setModulation (const Modulation& newModulation)
+{
+    if (newModulation == modulation)
+        return;
+    modulation = newModulation;
+    repaint();
+}
+
+juce::Rectangle<float> Knob::getModulationDotsArea() const
+{
+    const auto& theme = themeOf (*this);
+    const auto labelWidth = textWidth (theme.label(), label.toUpperCase());
+    const auto width = (float) juce::jmax (1, modulation.numDots) * modulationDotStep;
+    if (style == Style::inlineRow)
+    {
+        const auto top = (float) (getHeight() / 2 - (labelHeight + valueHeight + 2) / 2);
+        return { (float) (inlineDial + 6) + labelWidth + 4.0f, top, width, (float) labelHeight };
+    }
+    const auto labelTop = (float) (standardDial + 4 + valueHeight + 3);
+    const auto left = (float) getWidth() * 0.5f + labelWidth * 0.5f + 3.0f;
+    return { left, labelTop, juce::jmin (width, (float) getWidth() - left), (float) labelHeight };
+}
+
+void Knob::paintModulation (juce::Graphics& g, juce::Point<float> centre, float ringRadius, float ringWidth, float value)
+{
+    if (modulation.now >= 0.0f && std::abs (modulation.now - value) > 0.002f)
+    {
+        const auto from = startAngle + sweepAngle * value;
+        const auto to = startAngle + sweepAngle * juce::jlimit (0.0f, 1.0f, modulation.now);
+        juce::Path ring;
+        ring.addCentredArc (centre.x, centre.y, ringRadius, ringRadius, 0.0f, juce::jmin (from, to), juce::jmax (from, to), true);
+        g.setColour (modulation.ring.withAlpha (0.35f));
+        g.strokePath (ring, juce::PathStrokeType (ringWidth + 2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (modulation.ring);
+        g.strokePath (ring, juce::PathStrokeType (ringWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.fillEllipse (juce::Rectangle<float> (ringWidth * 2.4f, ringWidth * 2.4f).withCentre (centre.getPointOnCircumference (ringRadius, to)));
+    }
+
+    if (modulation.connected)
+    {
+        const auto area = getModulationDotsArea();
+        // Closer together when the label leaves little room.
+        const auto step = juce::jlimit (3.0f, modulationDotStep, (area.getWidth() - 5.4f) / (float) juce::jmax (1, modulation.numDots - 1));
+        for (int i = 0; i < modulation.numDots; ++i)
+        {
+            g.setColour (modulation.dots[(size_t) i]);
+            const auto x = area.getX() + 2.7f + step * (float) i;
+            g.fillEllipse (juce::Rectangle<float> (5.4f, 5.4f).withCentre ({ x, area.getCentreY() }));
+        }
+    }
 }
 
 float Knob::valueAfterDrag (float startValue, float deltaPixels, bool fine) noexcept
@@ -288,6 +343,11 @@ void Knob::paint (juce::Graphics& g)
     g.fillEllipse (juce::Rectangle<float> (2.0f * scale, 2.0f * scale).withCentre (tip));
 
     if (style == Style::inlineRow)
+        paintModulation (g, centre, dial.getWidth() * 0.5f - 1.0f, 1.6f, value);
+    else
+        paintModulation (g, centre, dial.getWidth() * 0.5f - 1.0f, 2.0f, value);
+
+    if (style == Style::inlineRow)
     {
         // Label over the value, to the right of the dial.
         auto text = getLocalBounds().withTrimmedLeft (inlineDial + 6);
@@ -349,6 +409,18 @@ void Knob::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled())
         return;
+
+    if (e.mods.isPopupMenu() && onPopupMenu != nullptr)
+    {
+        onPopupMenu (e);
+        return;
+    }
+
+    if (modulation.connected && onModulationClicked != nullptr && getModulationDotsArea().expanded (4.0f).contains (e.position))
+    {
+        onModulationClicked();
+        return;
+    }
 
     if (e.mods.isAltDown())
     {

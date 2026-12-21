@@ -6,6 +6,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 
@@ -61,6 +62,37 @@ public:
 
     /** Where the valueOnly style puts its text (right by default). */
     void setValueJustification (juce::Justification justification) noexcept { valueJustification = justification; }
+
+    /**
+        What modulates the knob (the saturation, §12): a ring outside the dial from the knob's value
+        to where the modulation takes it now, and one dot per kind of source after the label.
+    */
+    struct Modulation
+    {
+        bool connected = false; // some connection reaches the knob: the dots are drawn
+        float now = -1.0f;      // normalised value it is taken to now; −1 while nothing runs
+        juce::Colour ring;      // colour of the ring: its first source
+        std::array<juce::Colour, 2> dots {};
+        int numDots = 0;
+
+        bool operator== (const Modulation&) const = default;
+    };
+
+    /** A knob that can be modulated leaves room for the dots beside its label. */
+    void setModulatable (bool canBeModulated) noexcept { modulatable = canBeModulated; }
+
+    void setModulation (const Modulation& newModulation);
+    const Modulation& getModulation() const noexcept { return modulation; }
+
+    /** Right click (only with this set: without it, a right click drags as usual). */
+    std::function<void (const juce::MouseEvent&)> onPopupMenu;
+
+    /** Click on the modulation dots (only while connected). */
+    std::function<void()> onModulationClicked;
+
+    /** Where the modulation dots are (local), and the centre of the dial. */
+    juce::Rectangle<float> getModulationDotsArea() const;
+    juce::Point<float> getDialCentre() const { return getDialBounds().getCentre(); }
 
     void setAccentColour (juce::Colour colour);
     juce::Colour getAccentColour() const noexcept { return accent; }
@@ -124,6 +156,7 @@ private:
     void setNormalisedValueAsPartOfGesture (float normalised);
     void setNormalisedValueAsCompleteGesture (float normalised);
     juce::Rectangle<float> getDialBounds() const;
+    void paintModulation (juce::Graphics&, juce::Point<float> centre, float ringRadius, float ringWidth, float value);
     void showBubble();
     void hideBubble();
     void finishTyping (bool apply);
@@ -133,6 +166,8 @@ private:
     Value plain;          // a plain value knob (parameter == nullptr)
     float shownValue = 0.0f;
     bool doubleClickTypes = false;
+    Modulation modulation;
+    bool modulatable = false;
     juce::Justification valueJustification = juce::Justification::centredRight;
     const juce::String label;
     const Style style;
