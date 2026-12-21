@@ -69,7 +69,7 @@ EnvelopeGenerator::Settings stagesSettings()
 } // namespace
 
 //==============================================================================
-TEST_CASE ("Envelope follower: −60 dB gives 0, 0 dB gives 1, in a straight line in dB", "[mod][dsp][follower][phase3]")
+TEST_CASE ("Envelope follower: -60 dB gives 0, 0 dB gives 1, in a straight line in dB", "[mod][dsp][follower][phase3]")
 {
     CHECK (dsp::mod::unitFromDb (-80.0f) == 0.0f);
     CHECK (dsp::mod::unitFromDb (-60.0f) == 0.0f);

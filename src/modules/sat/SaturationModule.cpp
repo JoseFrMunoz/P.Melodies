@@ -607,7 +607,7 @@ void SaturationModule::publishLive() noexcept
     {
         const auto active = stepped && j < network.getNumBands() - 1 && m.isTargetModulated (mod::Target::forCrossover (j));
         const auto unit = std::log2 (network.getAppliedFrequency (j) / dsp::sat::minCrossoverHz) / crossoverKnobOctaves;
-        monitor->destinations[(size_t) mod::crossoverDestination (j)].store (active ? juce::jlimit (0.0, 1.0, unit) : -1.0,
+        monitor->destinations[(size_t) mod::crossoverDestination (j)].store (active ? (float) juce::jlimit (0.0, 1.0, (double) unit) : -1.0f,
                                                                               std::memory_order_relaxed);
     }
 
