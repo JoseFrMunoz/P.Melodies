@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Maqueta modulación</title>
+<style>
+@font-face { font-family: Inter; font-weight: 400; src: url(../../../assets/fonts/Inter-Regular.ttf); }
+@font-face { font-family: Inter; font-weight: 500; src: url(../../../assets/fonts/Inter-Medium.ttf); }
+@font-face { font-family: Inter; font-weight: 600; src: url(../../../assets/fonts/Inter-SemiBold.ttf); }
+@font-face { font-family: JBM; font-weight: 400; src: url(../../../assets/fonts/JetBrainsMono-Regular.ttf); }
+@font-face { font-family: JBM; font-weight: 500; src: url(../../../assets/fonts/JetBrainsMono-Medium.ttf); }
+html, body { margin: 0; padding: 0; background: #06070A; }
+body { display: flex; flex-direction: column; gap: 24px; padding: 0; }
+.screen { position: relative; width: 1000px; height: 512px; overflow: hidden; background: url(08-modulacion-base.png) 0 0 / 1000px 512px no-repeat; }
+.screen > * { position: absolute; }
+.dim { left: 0; top: 0; width: 1000px; height: 512px; background: rgba(4, 5, 8, 0.68); }
+.cut { background: url(08-modulacion-base.png) no-repeat; background-size: 1000px 512px; }
+svg.overlay { left: 0; top: 0; width: 1000px; height: 512px; overflow: visible; }
+.t { font-family: Inter, sans-serif; color: #EDE9E0; white-space: nowrap; }
+.mono { font-family: JBM, monospace; white-space: nowrap; }
+.label { font-family: Inter, sans-serif; font-weight: 500; font-size: 10px; letter-spacing: 0.08em; color: #9B978E; text-transform: uppercase; white-space: nowrap; }
+.chip { height: 40px; width: 190px; box-sizing: border-box; border-radius: 8px; background: #121318; border: 1px solid #262932; }
+.chip.sel { background: #181A21; }
+.card { box-sizing: border-box; border-radius: 8px; background: #181A21; border: 1px solid #2F323C; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+.box { box-sizing: border-box; border-radius: 6px; background: #121318; border: 1px solid #2F323C; }
+.menu { box-sizing: border-box; background: #1F2128; border: 1px solid #393C47; box-shadow: 0 6px 18px rgba(0,0,0,0.55); padding: 4px 0; }
+.mi { height: 24px; line-height: 24px; padding: 0 12px 0 12px; font-family: Inter, sans-serif; font-size: 12.5px; color: #D2CEC4; white-space: nowrap; position: relative; }
+.mi.hi { background: #181A21; color: #EDE9E0; }
+.msep { height: 1px; background: #262932; margin: 4px 6px; }
+.pill { box-sizing: border-box; height: 28px; border-radius: 7px; background: #181A21; border: 1px solid #262932; font-family: Inter, sans-serif; font-weight: 500; font-size: 13px; color: #D2CEC4; line-height: 26px; text-align: left; padding-left: 30px; }
+.tip { box-sizing: border-box; background: #1F2128; border: 1px solid #393C47; border-radius: 6px; padding: 4px 8px; font-family: Inter, sans-serif; font-size: 11.5px; color: #EDE9E0; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+</style>
+</head>
+<body>
+<div class="screen" id="s1"></div>
+<div class="screen" id="s2"></div>
+<div class="screen" id="s3"></div>
+<div class="screen" id="s4"></div>
+<div class="screen" id="s5"></div>
+<div class="screen" id="s6"></div>
+<div class="screen" id="s7"></div>
+<div class="screen" id="s8"></div>
+<div class="screen" id="s9"></div>
+<div class="screen" id="s10"></div>
+<script>
+async function main() {
+await Promise.all(['400 12px Inter','500 12px Inter','600 12px Inter','400 12px JBM','500 12px JBM'].map(f => document.fonts.load(f)));
+const measureCtx = document.createElement('canvas').getContext('2d');
+function measure(str, font, spacing = 0) { measureCtx.font = font; return measureCtx.measureText(str).width + spacing * str.length; }
+const C = {
+  window: '#06070A', panelRaised: '#121318', elevated: '#181A21', elevatedHigh: '#1F2128',
+  borderSubtle: '#1C1E25', border: '#262932', borderStrong: '#2F323C', borderHover: '#393C47',
+  text: '#EDE9E0', textSecondary: '#D2CEC4', textMuted: '#9B978E', textDim: '#615E58',
+  accent: '#D4AF37', copper: '#C8743C', grid: '#15171D', axis: '#7E7A72',
+  ef: '#4FBFA8', eg: '#A58BF0'
+};
+
+// ---------- geometry helpers ----------
+const rad = d => d * Math.PI / 180;
+// Angle in degrees, clockwise from 12 o'clock (as the plugin's knobs).
+const pt = (cx, cy, r, d) => [cx + r * Math.sin(rad(d)), cy - r * Math.cos(rad(d))];
+function arc(cx, cy, r, d0, d1) {
+  const [x0, y0] = pt(cx, cy, r, d0), [x1, y1] = pt(cx, cy, r, d1);
+  const large = Math.abs(d1 - d0) > 180 ? 1 : 0, sweep = d1 > d0 ? 1 : 0;
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${large} ${sweep} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+const angleFor = v => -135 + 270 * v;
+const poly = pts => 'M' + pts.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' L');
+const shape = (u, k) => Math.abs(k) < 1e-3 ? u : (Math.exp(k * u) - 1) / (Math.exp(k) - 1);
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+// ---------- icons (own strokes, 16 px box) ----------
+function icon(kind, x, y, size, colour, sw = 1.6) {
+  const s = size / 16;
+  const g = (d) => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${colour}" stroke-width="${sw / s}" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+  switch (kind) {
+    case 'phones': return g('<path d="M3 11 V8.5 a5 5 0 0 1 10 0 V11"/><rect x="2.2" y="9.5" width="3" height="4.5" rx="1.2"/><rect x="10.8" y="9.5" width="3" height="4.5" rx="1.2"/>');
+    case 'power': return g('<path d="M5.2 4.6 a5 5 0 1 0 5.6 0"/><path d="M8 2.5 V7.5"/>');
+    case 'close': return g('<path d="M4 4 L12 12 M12 4 L4 12"/>');
+    case 'chev': return g('<path d="M4.5 6.5 L8 10 L11.5 6.5"/>');
+    case 'more': return `<g fill="${colour}"><circle cx="${x + size * 0.25}" cy="${y + size / 2}" r="1.3"/><circle cx="${x + size / 2}" cy="${y + size / 2}" r="1.3"/><circle cx="${x + size * 0.75}" cy="${y + size / 2}" r="1.3"/></g>`;
+    case 'plus': return g('<path d="M8 3 V13 M3 8 H13"/>');
+    case 'cursor': return `<path transform="translate(${x} ${y})" d="M0 0 L0 15 L4 11.5 L6.6 17 L9 16 L6.5 10.6 L11.5 10.6 Z" fill="#FFFFFF" stroke="#06070A" stroke-width="1.2" stroke-linejoin="round"/>`;
+  }
+}
+function text(x, y, str, { size = 12, weight = 400, colour = C.text, anchor = 'start', font = 'Inter', spacing = 0, baseline = 'middle', opacity = 1 } = {}) {
+  return `<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${weight}" fill="${colour}" text-anchor="${anchor}" dominant-baseline="${baseline}" letter-spacing="${spacing}" opacity="${opacity}">${str}</text>`;
+}
+const label = (x, y, str, anchor = 'start', colour = C.textMuted) => text(x, y, str.toUpperCase(), { size: 10, weight: 500, colour, anchor, spacing: 0.8 });
+
+// ---------- plugin knob (same geometry as Knob.cpp: 44 px dial) ----------
+function knob(cx, cy, v, colour, value, name) {
+  const a = angleFor(v), [tx, ty] = pt(cx, cy, 9, a);
+  return `
+    <path d="${arc(cx, cy, 17, -135, 135)}" stroke="${C.border}" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <path d="${arc(cx, cy, 17, -135, a)}" stroke="${colour}" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="11.5" fill="${C.elevatedHigh}" stroke="${C.borderStrong}" stroke-width="1"/>
+    <line x1="${cx}" y1="${cy}" x2="${tx}" y2="${ty}" stroke="${C.text}" stroke-width="2" stroke-linecap="round"/>
+    ${value ? text(cx, cy + 31.5, value, { font: 'JBM', size: 12, weight: 500, anchor: 'middle' }) : ''}
+    ${name ? label(cx, cy + 47.5, name, 'middle') : ''}`;
+}
+
+// ---------- the parts of the page ----------
+const knobs = { drive: 413, mix: 499, feedback: 584.5, freq: 670, dynamics: 756, level: 841 };
+const knobY = 287.5;
+const tone = [385, 505, 625, 745];
+const toneY = 374;
+
+// Modulation ring outside a knob: from the knob's angle to where the modulation takes it now.
+function ring(cx, cy, d0, d1, colour) {
+  const [ex, ey] = pt(cx, cy, 22.5, d1);
+  return `<path d="${arc(cx, cy, 22.5, Math.min(d0, d1), Math.max(d0, d1))}" stroke="${colour}" stroke-width="2.4" fill="none" stroke-linecap="round" filter="url(#glow)"/>
+          <circle cx="${ex}" cy="${ey}" r="2.8" fill="${colour}"/>`;
+}
+const dot = (x, y, colour, r = 2.7) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${colour}"/>`;
+
+const defs = `<defs>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="softglow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>`;
+
+// Rings and dots of the example: Seguidor 1 -> drive of band 2, Generador 1 (inverted) -> level of band 2,
+// Seguidor 2 -> crossover 2.
+function modulationOnPage() {
+  const driveA = -60, levelA = -8;
+  let s = '';
+  s += ring(knobs.drive, knobY, driveA, 12, C.ef);
+  s += ring(knobs.level, knobY, levelA, -52, C.eg);
+  // Indicator dots after the knob names (one per kind of source).
+  s += dot(knobs.drive + 24, 335, C.ef);
+  s += dot(knobs.level + 22, 335, C.eg);
+  // Band display: crossover 2 moves with Seguidor 2 (range in which it moves, and where it is now).
+  const xc = 746.5;
+  s += `<rect x="${xc - 22}" y="200" width="44" height="49" fill="${C.ef}" opacity="0.10"/>`;
+  s += `<line x1="${xc - 22}" y1="246" x2="${xc + 22}" y2="246" stroke="${C.ef}" stroke-width="2" stroke-linecap="round" opacity="0.8"/>`;
+  s += dot(xc + 13, 178.5, C.ef, 3.2);
+  // Band 2: the level line drops with the inverted generator; the white line stays where the knob is.
+  s += `<line x1="478" y1="203" x2="727" y2="203" stroke="${C.eg}" stroke-width="2" opacity="0.95"/>`;
+  s += `<line x1="603" y1="195" x2="603" y2="200" stroke="${C.eg}" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+  s += `<circle cx="603" cy="203" r="3.6" fill="${C.eg}"/>`;
+  return s;
+}
+
+// Mini traces of the chips.
+function efTrace(x, y, w, h, transient) {
+  seed = transient ? 11 : 5;
+  const pts = [];
+  let env = 0;
+  for (let i = 0; i <= w; i++) {
+    const t = i / w;
+    const hit = (t * 3 + 0.8) % 1;
+    let target = transient ? (hit < 0.06 ? 0.95 - 0.25 * ((Math.floor(t * 3 + 0.8)) % 2) : 0) : 0.35 + 0.55 * Math.exp(-hit * 4) * (0.7 + 0.3 * rnd());
+    env += (target - env) * (target > env ? 0.9 : (transient ? 0.3 : 0.12));
+    pts.push([x + i, y + h - 2 - env * (h - 5)]);
+  }
+  return `<path d="${poly(pts)}" stroke="${transient ? C.ef : C.ef}" stroke-width="1.4" fill="none" stroke-linejoin="round"/>`;
+}
+function egShape(x, y, w, h, colour, sw = 1.4) {
+  const b = y + h - 3, top = y + 3, sus = b - (b - top) * 0.45;
+  const pts = [];
+  const seg = (x0, x1, y0, y1, k) => { for (let i = 0; i <= 12; i++) { const u = i / 12; pts.push([x0 + (x1 - x0) * u, y0 + (y1 - y0) * shape(u, k)]); } };
+  seg(x + 2, x + w * 0.2, b, top, -3);
+  seg(x + w * 0.2, x + w * 0.42, top, sus, -3);
+  pts.push([x + w * 0.7, sus]);
+  seg(x + w * 0.7, x + w - 3, sus, b, -3);
+  return `<path d="${poly(pts)}" stroke="${colour}" stroke-width="${sw}" fill="none" stroke-linejoin="round"/>`;
+}
+
+// The sources row at the bottom of the page.
+const chips = [
+  { x: 280, name: 'Seguidor 1', sub: 'Banda 1 · envolvente', colour: C.ef, kind: 'ef' },
+  { x: 478, name: 'Seguidor 2', sub: 'Sidechain · transitorio', colour: C.ef, kind: 'tr' },
+  { x: 676, name: 'Generador 1', sub: 'Entrada · −24 dB', colour: C.eg, kind: 'eg' },
+];
+const ADD_W = 110;
+function sourcesRow({ selected = -1, dimOthers = -1, addOpen = false, list = chips, hint = '' } = {}) {
+  let html = '', svg = '';
+  svg += `<g opacity="${dimOthers >= 0 ? 0.32 : 1}">${label(196, 428, 'Modulación')}</g>`;
+  list.forEach((c, i) => {
+    const op = dimOthers >= 0 && dimOthers !== i ? 0.32 : 1;
+    const border = i === selected ? c.colour : C.border;
+    html += `<div class="chip ${i === selected ? 'sel' : ''}" style="left:${c.x}px;top:408px;border-color:${border};opacity:${op}"></div>`;
+    const cx = c.x + 14, cy = 428;
+    svg += `<g opacity="${op}">`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${c.colour}" stroke-opacity="0.35" stroke-width="1.2"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="4.6" fill="${c.colour}"/>`;
+    svg += `<rect x="${c.x + 28.5}" y="415.5" width="36" height="25" rx="4" fill="${C.window}" stroke="${C.borderSubtle}"/>`;
+    svg += c.kind === 'eg' ? egShape(c.x + 30, 416, 33, 23, c.colour) : efTrace(c.x + 31, 417, 31, 22, c.kind === 'tr');
+    svg += text(c.x + 72, 420, c.name, { size: 12, weight: 500 });
+    svg += text(c.x + 72, 436, c.sub, { size: 10.5, colour: C.textMuted });
+    svg += `</g>`;
+  });
+  const bx = list.length ? list[list.length - 1].x + 198 : 280;
+  if (hint) svg += text(bx + ADD_W + 14, 428, hint, { size: 11.5, colour: C.textMuted });
+  html += `<div class="pill" style="left:${bx}px;top:414px;width:${ADD_W}px;${addOpen ? 'border-color:#393C47;background:#1F2128;color:#EDE9E0' : ''}${dimOthers >= 0 ? ';opacity:0.32' : ''}">Modulación</div>`;
+  svg += `<g opacity="${dimOthers >= 0 ? 0.32 : 1}">${icon('plus', bx + 11, 421, 14, addOpen ? C.text : C.textSecondary, 1.7)}</g>`;
+  return { html, svg };
+}
+
+function overlay(svg) { return `<svg class="overlay" viewBox="0 0 1000 512">${defs}${svg}</svg>`; }
+
+// ---------- editor card (shared frame) ----------
+const ED = { x: 282, y: 90, w: 600, h: 156 };
+function editorFrame(colour, name, inputLabel, inputValue, modeLabel, modes, modeSel, modeWidths) {
+  let html = `<div class="card" style="left:${ED.x}px;top:${ED.y}px;width:${ED.w}px;height:${ED.h}px"></div>`;
+  let svg = '';
+  const cy = ED.y + 17;
+  svg += `<circle cx="${ED.x + 16}" cy="${cy}" r="8" fill="none" stroke="${colour}" stroke-opacity="0.35" stroke-width="1.2"/>`;
+  svg += `<circle cx="${ED.x + 16}" cy="${cy}" r="4.6" fill="${colour}"/>`;
+  svg += text(ED.x + 30, cy, name, { size: 13, weight: 600 });
+  let x = ED.x + 30 + measure(name, '600 13px Inter') + 18;
+  svg += label(x, cy, inputLabel); x += measure(inputLabel.toUpperCase(), '500 10px Inter', 0.8) + 8;
+  html += `<div class="box" style="left:${x}px;top:${cy - 11}px;width:96px;height:22px"></div>`;
+  svg += text(x + 9, cy, inputValue, { size: 12, colour: C.text });
+  svg += icon('chev', x + 74, cy - 7, 14, C.textMuted);
+  x += 96 + 14;
+  svg += label(x, cy, modeLabel); x += measure(modeLabel.toUpperCase(), '500 10px Inter', 0.8) + 8;
+  const total = modeWidths.reduce((a, b) => a + b, 0) + 4;
+  html += `<div class="box" style="left:${x}px;top:${cy - 11}px;width:${total}px;height:22px;background:${C.window}"></div>`;
+  let sx = x + 2;
+  modes.forEach((m, i) => {
+    if (i === modeSel) html += `<div style="left:${sx}px;top:${cy - 9}px;width:${modeWidths[i]}px;height:18px;border-radius:4px;background:#1F2128;border:1px solid #2F323C;box-sizing:border-box"></div>`;
+    svg += text(sx + modeWidths[i] / 2, cy, m, { size: 11.5, weight: i === modeSel ? 500 : 400, colour: i === modeSel ? C.text : C.textMuted, anchor: 'middle' });
+    sx += modeWidths[i];
+  });
+  x += total + 12;
+  html += `<div class="box" style="left:${x}px;top:${cy - 11}px;width:24px;height:22px;background:${C.elevatedHigh}"></div>`;
+  svg += icon('phones', x + 4, cy - 8, 16, C.textSecondary, 1.5);
+  svg += icon('close', ED.x + ED.w - 26, cy - 7, 14, C.textMuted, 1.6);
+  svg += `<rect x="${ED.x + 8}" y="${ED.y + 34}" width="${ED.w - 16}" height="1" fill="${C.border}"/>`;
+  return { html, svg };
+}
+
+// ---------- screen builders ----------
+function build(id, parts) {
+  const el = document.getElementById(id);
+  el.innerHTML = parts.map(p => p.html || '').join('') + overlay(parts.map(p => p.svg || '').join(''));
+  // Overlays must come after the html layers that they draw on: put later html layers on top.
+  for (const p of parts) if (p.after) el.insertAdjacentHTML('beforeend', p.after);
+}
+
+// 1. Overview.
+build('s1', [{ svg: modulationOnPage() }, sourcesRow()]);
+
+// 2. Envelope follower open.
+function followerEditor(input, a, aText, r, rText) {
+  const f = editorFrame(C.ef, 'Seguidor 1', 'Escucha', input, 'Modo', ['Envolvente', 'Transitorio'], 0, [78, 78]);
+  let svg = '';
+  // Graph: the input level (grey) and what the follower sends to its targets (colour), last 2 s.
+  const gx = ED.x + 12, gy = ED.y + 44, gw = 400, gh = 102;
+  svg += `<rect x="${gx + 0.5}" y="${gy + 0.5}" width="${gw}" height="${gh}" rx="6" fill="${C.window}" stroke="${C.borderSubtle}"/>`;
+  const yFor = db => gy + 22 + (gh - 28) * (-db / 60);
+  for (const db of [0, -20, -40, -60]) {
+    svg += `<line x1="${gx + 24}" y1="${yFor(db)}" x2="${gx + gw - 6}" y2="${yFor(db)}" stroke="${C.grid}" stroke-width="1"/>`;
+    svg += text(gx + 6, yFor(db), db === 0 ? '0' : '−' + (-db), { font: 'JBM', size: 9, colour: C.axis });
+  }
+  seed = 3;
+  const inPts = [], outPts = [];
+  let env = -60;
+  const hits = [0.06, 0.24, 0.41, 0.58, 0.66, 0.83];
+  for (let i = 0; i <= gw - 30; i++) {
+    const t = i / (gw - 30);
+    let db = -42 + 6 * rnd();
+    for (const h of hits) if (t >= h) db = Math.max(db, -3 - 5 * (hits.indexOf(h) % 3) - (t - h) * 420 + 3 * rnd());
+    db = Math.min(0, db);
+    const k = db > env ? 0.5 : 0.05;
+    env += (db - env) * k;
+    inPts.push([gx + 24 + i, yFor(db)]);
+    outPts.push([gx + 24 + i, yFor(env)]);
+  }
+  const base = yFor(-60);
+  svg += `<path d="${poly(inPts)} L${inPts[inPts.length - 1][0]} ${base} L${inPts[0][0]} ${base} Z" fill="#26292F"/>`;
+  svg += `<path d="${poly(inPts)}" stroke="#4A4D57" stroke-width="1" fill="none"/>`;
+  svg += `<path d="${poly(outPts)} L${outPts[outPts.length - 1][0]} ${base} L${outPts[0][0]} ${base} Z" fill="${C.ef}" opacity="0.06"/>`;
+  svg += `<path d="${poly(outPts)}" stroke="${C.ef}" stroke-width="2" fill="none" stroke-linejoin="round"/>`;
+  const last = outPts[outPts.length - 1];
+  svg += `<circle cx="${last[0]}" cy="${last[1]}" r="6" fill="${C.ef}" opacity="0.5" filter="url(#softglow)"/><circle cx="${last[0]}" cy="${last[1]}" r="3.2" fill="${C.ef}"/>`;
+  // Legend.
+  svg += `<rect x="${gx + 26}" y="${gy + 8}" width="10" height="8" rx="2" fill="#26292F" stroke="#4A4D57"/>` + text(gx + 41, gy + 12.5, 'lo que escucha', { size: 9.5, colour: C.textMuted });
+  svg += `<line x1="${gx + 124}" y1="${gy + 12}" x2="${gx + 136}" y2="${gy + 12}" stroke="${C.ef}" stroke-width="2"/>` + text(gx + 141, gy + 12.5, 'lo que envía a los destinos', { size: 9.5, colour: C.textMuted });
+  svg += text(gx + gw - 8, gy + 12.5, '0,64', { font: 'JBM', size: 10, weight: 500, colour: C.ef, anchor: 'end' });
+  // Attack and release knobs.
+  svg += knob(ED.x + 458, ED.y + 74, a, C.ef, aText, 'Attack');
+  svg += knob(ED.x + 546, ED.y + 74, r, C.ef, rText, 'Release');
+  return { html: f.html, svg: f.svg + svg };
+}
+(function () {
+  const ed = followerEditor('Banda 1', 0.22, '5 ms', 0.46, '120 ms');
+  build('s2', [{ svg: modulationOnPage() }, sourcesRow({ selected: 0 })]);
+  document.getElementById('s2').insertAdjacentHTML('beforeend', ed.html + overlay(ed.svg));
+})();
+
+// 3. Envelope generator open.
+(function () {
+  const f = editorFrame(C.eg, 'Generador 1', 'Disparo', 'Entrada', 'Rango', ['Normal', 'Sustain neutro'], 0, [60, 100]);
+  let svg = '';
+  // Threshold knob with a meter of the incoming level around it.
+  const kx = ED.x + 40, ky = ED.y + 74;
+  svg += `<path d="${arc(kx, ky, 23.5, -135, 135)}" stroke="${C.border}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.8"/>`;
+  svg += `<path d="${arc(kx, ky, 23.5, -135, 52)}" stroke="${C.eg}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55"/>`;
+  svg += knob(kx, ky, 0.6, C.eg, '−24 dB', 'Threshold');
+  // Envelope graph.
+  const gx = ED.x + 82, gy = ED.y + 44, gw = 336, gh = 102;
+  svg += `<rect x="${gx + 0.5}" y="${gy + 0.5}" width="${gw}" height="${gh}" rx="6" fill="${C.window}" stroke="${C.borderSubtle}"/>`;
+  const top = gy + 10, b = gy + gh - 18, sus = b - (b - top) * 0.45;
+  for (const yy of [top, (top + b) / 2, b]) svg += `<line x1="${gx + 18}" y1="${yy}" x2="${gx + gw - 6}" y2="${yy}" stroke="${C.grid}"/>`;
+  svg += text(gx + 7, top, '1', { font: 'JBM', size: 9, colour: C.axis }) + text(gx + 7, b, '0', { font: 'JBM', size: 9, colour: C.axis });
+  const X = { s: gx + 24, a: gx + 58, d: gx + 116, r: gx + 232, h: gx + 262, e: gx + gw - 12 };
+  const pts = [];
+  const seg = (x0, x1, y0, y1, k) => { for (let i = 0; i <= 30; i++) { const u = i / 30; pts.push([x0 + (x1 - x0) * u, y0 + (y1 - y0) * shape(u, k)]); } };
+  seg(X.s, X.a, b, top, -2.5); seg(X.a, X.d, top, sus, -3); pts.push([X.h, sus]); seg(X.h, X.e, sus, b, -3.5);
+  svg += `<path d="${poly(pts)} L${X.e} ${b} L${X.s} ${b} Z" fill="${C.eg}" opacity="0.13"/>`;
+  svg += `<path d="${poly(pts)}" stroke="${C.eg}" stroke-width="2" fill="none" stroke-linejoin="round"/>`;
+  // Release moment.
+  svg += `<line x1="${X.r}" y1="${top - 4}" x2="${X.r}" y2="${b}" stroke="${C.textDim}" stroke-dasharray="3 3"/>`;
+  svg += text(X.r + 4, top - 1, 'suelta', { size: 9, colour: C.textMuted });
+  // Slope handles (middle of attack, decay and release).
+  const mid = (x0, x1, y0, y1, k) => [x0 + (x1 - x0) * 0.5, y0 + (y1 - y0) * shape(0.5, k)];
+  for (const [mx, my] of [mid(X.s, X.a, b, top, -2.5), mid(X.a, X.d, top, sus, -3), mid(X.h, X.e, sus, b, -3.5)])
+    svg += `<circle cx="${mx}" cy="${my}" r="3" fill="${C.window}" stroke="${C.eg}" stroke-width="1.4"/>`;
+  // Point handles.
+  for (const [px, py] of [[X.s, b], [X.a, top], [X.d, sus], [X.r, sus], [X.h, sus], [X.e, b]])
+    svg += `<circle cx="${px}" cy="${py}" r="4.2" fill="${C.text}" stroke="${C.eg}" stroke-width="1.5"/>`;
+  // Where the envelope is now (in sustain, the input is still above the threshold).
+  const nowX = gx + 196;
+  svg += `<line x1="${nowX}" y1="${top}" x2="${nowX}" y2="${b}" stroke="${C.eg}" stroke-opacity="0.35"/>`;
+  svg += `<circle cx="${nowX}" cy="${sus}" r="7" fill="${C.eg}" opacity="0.6" filter="url(#softglow)"/><circle cx="${nowX}" cy="${sus}" r="3.2" fill="${C.eg}"/>`;
+  // Stage names under the curve.
+  const st = [['D', X.s - 9], ['A', (X.s + X.a) / 2], ['D', (X.a + X.d) / 2], ['S', (X.d + X.r) / 2], ['H', (X.r + X.h) / 2], ['R', (X.h + X.e) / 2]];
+  st.forEach(([s, x], i) => { if (i > 0) svg += text(x, b + 10, s, { size: 9, weight: 500, colour: C.textMuted, anchor: 'middle' }); });
+  // Values: drag up and down or double click to type, as in the band's mini panel.
+  const vals = [['Delay', '0 ms'], ['Attack', '8 ms'], ['Decay', '120 ms'], ['Sustain', '45 %'], ['Hold', '50 ms'], ['Release', '300 ms']];
+  vals.forEach(([n, v], i) => {
+    const cx = ED.x + 436 + (i % 2) * 82, cy = ED.y + 52 + Math.floor(i / 2) * 32;
+    svg += label(cx, cy, n);
+    svg += text(cx, cy + 14, v, { font: 'JBM', size: 12, weight: 500 });
+  });
+  build('s3', [{ svg: modulationOnPage() }, sourcesRow({ selected: 2 })]);
+  document.getElementById('s3').insertAdjacentHTML('beforeend', f.html + overlay(f.svg + svg));
+})();
+
+// 4. Dragging Seguidor 1 to a knob: the rest dims and the targets light up.
+(function () {
+  const el = document.getElementById('s4');
+  let html = '<div class="dim"></div>';
+  const cut = (x, y, w, h, r = 0) => `<div class="cut" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;background-position:${-x}px ${-y}px"></div>`;
+  html += cut(196, 88, 788, 162, 8);
+  for (const x of Object.values(knobs)) html += cut(x - 34, knobY - 27, 68, 82, 10);
+  for (const x of tone) html += cut(x - 17, toneY - 17, 112, 34, 10);
+  el.innerHTML = html;
+  const row = sourcesRow({ dimOthers: 0 });
+  el.insertAdjacentHTML('beforeend', row.html);
+  let svg = modulationOnPage() + row.svg;
+  // Targets.
+  for (const [k, x] of Object.entries(knobs)) if (k !== 'mix') svg += `<circle cx="${x}" cy="${knobY}" r="25.5" fill="none" stroke="${C.ef}" stroke-opacity="0.5" stroke-dasharray="3 3"/>`;
+  for (const x of tone) svg += `<circle cx="${x}" cy="${toneY}" r="15.5" fill="none" stroke="${C.ef}" stroke-opacity="0.5" stroke-dasharray="3 3"/>`;
+  for (const [x0, x1] of [[200, 455], [462, 742], [751, 980]]) svg += `<rect x="${x0}" y="92" width="${x1 - x0}" height="154" rx="6" fill="none" stroke="${C.ef}" stroke-opacity="0.35" stroke-dasharray="4 4"/>`;
+  for (const x of [458.5, 746.5]) svg += `<rect x="${x - 15}" y="179" width="30" height="21" rx="5" fill="none" stroke="${C.ef}" stroke-width="1.5" stroke-opacity="0.8"/>`;
+  // The connection follows the pointer and snaps to the nearest target.
+  const sx = 294, sy = 428, tx = knobs.mix, ty = knobY;
+  svg += `<line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="${C.ef}" stroke-width="5" opacity="0.35" filter="url(#softglow)"/>`;
+  svg += `<line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="${C.ef}" stroke-width="2" stroke-linecap="round"/>`;
+  svg += `<circle cx="${sx}" cy="${sy}" r="5.5" fill="${C.ef}"/>`;
+  svg += `<circle cx="${tx}" cy="${ty}" r="25.5" fill="none" stroke="${C.ef}" stroke-width="2.2" filter="url(#glow)"/>`;
+  svg += `<circle cx="${tx}" cy="${ty}" r="4" fill="${C.ef}"/>`;
+  svg += icon('cursor', tx + 3, ty + 3, 16, '#fff');
+  el.insertAdjacentHTML('beforeend', overlay(svg));
+  el.insertAdjacentHTML('beforeend', `<div class="tip" style="left:${tx + 30}px;top:${ty - 42}px">Seguidor 1 → Mix · banda 2</div>`);
+})();
+
+// 5. The slots of a knob (here, drive of band 2).
+(function () {
+  const P = { x: 312, y: 150, w: 300, h: 110 };
+  let html = `<div class="card" style="left:${P.x}px;top:${P.y}px;width:${P.w}px;height:${P.h}px"></div>`;
+  let svg = '';
+  svg += label(P.x + 12, P.y + 14, 'Drive · banda 2');
+  svg += icon('more', P.x + P.w - 28, P.y + 6, 16, C.textMuted);
+  svg += `<rect x="${P.x + 8}" y="${P.y + 27}" width="${P.w - 16}" height="1" fill="${C.border}"/>`;
+  const rows = [
+    { indent: 0, sign: '+', name: 'Seguidor 1', colour: C.ef, amount: 0.6, on: true },
+    { indent: 1, sign: '+', name: 'Seguidor 2', colour: C.ef, amount: 0.4, on: true },
+  ];
+  rows.forEach((r, i) => {
+    const cy = P.y + 43 + i * 26;
+    let x = P.x + 12;
+    if (r.indent) { svg += text(x + 2, cy, '↳', { size: 12, colour: C.textDim }); x += 16; }
+    html += `<div class="box" style="left:${x}px;top:${cy - 9}px;width:18px;height:18px;border-radius:4px;background:${C.elevatedHigh}"></div>`;
+    svg += text(x + 9, cy + 0.5, r.sign, { font: 'JBM', size: 12, weight: 500, anchor: 'middle' });
+    x += 26;
+    svg += dot(x + 3, cy, r.colour, 3.5);
+    svg += text(x + 11, cy, r.name, { size: 11.5 });
+    const bx = P.x + 146, bw = 82;
+    svg += `<rect x="${bx}" y="${cy - 2}" width="${bw}" height="4" rx="2" fill="${C.border}"/>`;
+    svg += `<rect x="${bx}" y="${cy - 2}" width="${bw * r.amount}" height="4" rx="2" fill="${r.colour}"/>`;
+    svg += `<circle cx="${bx + bw * r.amount}" cy="${cy}" r="4.5" fill="${C.text}"/>`;
+    svg += text(P.x + 262, cy, Math.round(r.amount * 100) + ' %', { font: 'JBM', size: 10.5, anchor: 'end' });
+    svg += icon('power', P.x + 268, cy - 6, 12, r.colour, 1.6);
+    svg += icon('close', P.x + 284, cy - 5, 10, C.textMuted, 1.6);
+  });
+  svg += text(P.x + 12, P.y + 96, 'Seguidor 2 modula la cantidad de Seguidor 1', { size: 10.5, colour: C.textDim });
+  const row = sourcesRow();
+  build('s5', [{ svg: modulationOnPage() }, row]);
+  const el = document.getElementById('s5');
+  el.insertAdjacentHTML('beforeend', html);
+  el.insertAdjacentHTML('beforeend', overlay(svg));
+})();
+
+// 6. Menus: "+ Fuente" and right click on a knob.
+(function () {
+  build('s6', [{ svg: modulationOnPage() }, sourcesRow()]);
+  const el = document.getElementById('s6');
+  // Right click on the level knob.
+  const cx = 632, cy = 98;
+  el.insertAdjacentHTML('beforeend', `<div class="menu" style="left:${cx}px;top:${cy}px;width:182px">
+    <div class="mi" style="height:20px;line-height:20px;font-size:10px;font-weight:500;letter-spacing:0.08em;color:#9B978E">MODULAR NIVEL CON</div>
+    <div class="mi" style="padding-left:28px">Seguidor 1</div>
+    <div class="mi hi" style="padding-left:28px">Seguidor 2</div>
+    <div class="mi" style="padding-left:28px">Generador 1</div>
+    <div class="msep"></div>
+    <div class="mi" style="padding-left:28px">Nuevo seguidor</div>
+    <div class="mi" style="padding-left:28px">Nuevo generador</div>
+    <div class="msep"></div>
+    <div class="mi" style="padding-left:28px">Quitar modulaciones (1)</div>
+  </div>`);
+  let svg = '';
+  // Dots of the context menu.
+  const yy = [cy + 4 + 20 + 12, cy + 4 + 44 + 12, cy + 4 + 68 + 12];
+  svg += dot(cx + 15, yy[0], C.ef, 3.5) + dot(cx + 15, yy[1], C.ef, 3.5) + dot(cx + 15, yy[2], C.eg, 3.5);
+  svg += text(cx + 170, yy[2], '✓', { size: 12, colour: C.textSecondary, anchor: 'end' });
+  svg += icon('cursor', knobs.level - 2, knobY + 2, 16, '#fff');
+  el.insertAdjacentHTML('beforeend', overlay(svg));
+})();
+
+// Options menu of "+ Modulación", above the button whose left edge is bx.
+function addMenu(el, bx, highlighted) {
+  const w = 330, h = 4 + 44 + 44 + 9 + 22 + 4, mx = Math.min(bx, 984 - w), my = 414 - 6 - h;
+  const item = (i, title, desc) => `<div class="mi ${i === highlighted ? 'hi' : ''}" style="height:44px;line-height:normal;padding:6px 12px 0 52px;box-sizing:border-box">
+      <div style="font-size:12.5px;color:${i === highlighted ? '#EDE9E0' : '#D2CEC4'}">${title}</div>
+      <div style="font-size:11px;color:#9B978E;margin-top:3px">${desc}</div></div>`;
+  el.insertAdjacentHTML('beforeend', `<div class="menu" style="left:${mx}px;top:${my}px;width:${w}px">
+    ${item(0, 'Seguidor de envolvente', 'Sigue el volumen de una señal')}
+    ${item(1, 'Generador de envolvente', 'Dibuja una curva cuando la señal pasa de un umbral')}
+    <div class="msep"></div>
+    <div class="mi" style="height:22px;line-height:22px;padding-left:52px;color:#615E58;font-size:11px">Hasta 4 de cada tipo</div>
+  </div>`);
+  let svg = '';
+  svg += `<rect x="${mx + 12.5}" y="${my + 12.5}" width="28" height="20" rx="4" fill="${C.window}" stroke="${C.borderSubtle}"/>` + efTrace(mx + 15, my + 14, 23, 16, false);
+  svg += `<rect x="${mx + 12.5}" y="${my + 56.5}" width="28" height="20" rx="4" fill="${C.window}" stroke="${C.borderSubtle}"/>` + egShape(mx + 13, my + 57, 26, 18, C.eg, 1.3);
+  return svg;
+}
+
+// 7. With modulations: the same menu after the last source.
+(function () {
+  build('s7', [{ svg: modulationOnPage() }, sourcesRow({ addOpen: true })]);
+  const el = document.getElementById('s7');
+  const bx = chips[chips.length - 1].x + 198;
+  let svg = addMenu(el, bx, 1);
+  svg += icon('cursor', bx + 70, 432, 16, '#fff');
+  el.insertAdjacentHTML('beforeend', overlay(svg));
+})();
+
+// 8. Default: no modulation at all.
+build('s8', [sourcesRow({ list: [], hint: 'Sin modulaciones. Añade un seguidor o un generador de envolvente y arrastra su punto hasta un mando.' })]);
+
+// 9. Adding the first one: choose what to add.
+(function () {
+  build('s9', [sourcesRow({ list: [], addOpen: true })]);
+  const el = document.getElementById('s9');
+  let svg = addMenu(el, 280, 0);
+  svg += icon('cursor', 340, 432, 16, '#fff');
+  el.insertAdjacentHTML('beforeend', overlay(svg));
+})();
+
+// 10. Just added: its editor opens; it modulates nothing until it is connected.
+(function () {
+  const list = [{ x: 280, name: 'Seguidor 1', sub: 'Entrada · envolvente', colour: C.ef, kind: 'ef' }];
+  build('s10', [sourcesRow({ list, selected: 0, hint: 'Arrastra el punto de color hasta un mando para conectarlo' })]);
+  const el = document.getElementById('s10');
+  const ed = followerEditor('Entrada', 0.3, '10 ms', 0.5, '150 ms');
+  el.insertAdjacentHTML('beforeend', ed.html + overlay(ed.svg));
+})();
+}
+main().then(() => { document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

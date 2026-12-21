@@ -1,6 +1,6 @@
 # Referencia: la modulación de FabFilter Saturn 2 (seguidor y generador de envolvente)
 
-Investigación pedida por P.P. el 2026-12-21, al validar los cambios de la revisión de la fase 3 (§12). P.P. quiere modulaciones «como en Saturn 2» y le interesan **sobre todo el seguidor de envolvente y el generador de envolvente**. **Aquí no se decide nada:** el diseño de P.Melodies sale de las preguntas del final (§10), que P.P. responde antes de programar.
+Investigación pedida por P.P. el 2026-12-21, al validar los cambios de la revisión de la fase 3 (§12). P.P. quiere modulaciones «como en Saturn 2» y le interesan **sobre todo el seguidor de envolvente y el generador de envolvente**. **Aquí no se decide nada:** el diseño de P.Melodies sale de las preguntas del final (§10). **P.P. las respondió el 2026-12-21:** las decisiones están en la especificación, §12, fila «Saturación: modulación».
 
 - **Regla 8:** emulamos el *comportamiento*, nunca el código, los nombres, los logos ni la interfaz de Saturn 2.
 - **Regla 7 de los acuerdos:** el material de FabFilter no se sube al repositorio. Sus capturas se **enlazan** desde fabfilter.com: se ven aquí, pero no están copiadas.
@@ -441,6 +441,8 @@ Por eso:
 ## 10. Decisiones para P.Melodies (preguntas a P.P., con mi recomendación)
 
 Se responden antes de programar (acuerdo 2). Las recomendaciones dan una primera versión acotada que luego se puede ampliar.
+
+> **Respondidas el 2026-12-21.** P.P. eligió solo el EF y el EG, aprobó la maqueta (pantallas 08 de `docs/design/`) y aceptó las demás recomendaciones. Lo que manda está en la especificación, §12, fila «Saturación: modulación». Cambios respecto a lo de abajo: los nombres son «Seguidor n» y «Generador n», y renombrarlos no entra.
 
 1. **Fuentes en esta fase.**
    - *Recomiendo:* **EF y EG**.
