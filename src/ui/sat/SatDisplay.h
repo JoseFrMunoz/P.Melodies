@@ -9,10 +9,13 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
 #include <memory>
 
 namespace pm::ui
 {
+
+class SatBandPopup;
 
 /**
     The saturation's band display (design 03):
@@ -21,16 +24,18 @@ namespace pm::ui
       background.
     - Each band is a column: its number and style, its drive as a copper fill growing from the
       bottom, and its level line. The selected band is highlighted and has a handle on its line.
+    - The band under the pointer (or the selected one) shows its mini panel at the top, where its
+      name was: style, solo, bypass, × and its values (SatBandPopup, P.P.'s review, 2026-12-21).
     - Crossovers are copper lines (P.P.'s review, 2026-12-21, after Saturn 2): a slope button in
       the middle of each line and the frequency in small type at the bottom, next to the line.
 
     Interaction (answers 6 and 9 of §12):
     - Click a band to select it. Drag up or down inside it: drive (Ctrl or Shift: fine). Wheel:
-      drive in 0.5 dB steps (Shift: 0.1 dB).
+      drive in 0.5 dB steps (Shift: 0.1 dB). Double click: a new band splits it right there.
     - Drag the handle of the selected band's line: level.
     - Drag a crossover (line or frequency) sideways; double click it to type the frequency.
     - Slope button: a click opens the four slopes, the wheel steps through them.
-    - Hover a band's name: a × removes it. Supr removes the selected band.
+    - The × of the mini panel removes its band; Supr removes the selected band.
 */
 class SatDisplay final : public juce::Component, public juce::SettableTooltipClient
 {
@@ -50,7 +55,6 @@ public:
     juce::Rectangle<float> crossoverLabel (int crossover) const;
     juce::Rectangle<float> slopeButton (int crossover) const;
     int slopeButtonAt (juce::Point<float> position) const;
-    juce::Rectangle<float> removeButton (int band) const;
     juce::Point<float> levelHandle (int band) const;
     float yForLevel (float db) const noexcept;
     float levelForY (float y) const noexcept;
@@ -73,6 +77,14 @@ public:
     bool isSlopeMenuOpen() const noexcept { return slopeMenuCrossover >= 0; }
 
     juce::String getTooltip() override;
+
+    /** The mini panel, and the band it shows: under the pointer, being dragged, or the selected one. */
+    SatBandPopup& getPopup() noexcept { return *popup; }
+    int popupBand() const;
+    void updatePopup();
+
+    /** The mini panel's style button was clicked: open the grid of styles under `anchor` (display coordinates). */
+    std::function<void (juce::Rectangle<int> anchor)> onStyleMenuRequested;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -110,13 +122,14 @@ private:
     int hoveredBand = -1;
     int hoveredCrossover = -1;
     int hoveredSlope = -1;
-    bool hoveringRemove = false;
 
     // A press on a slope button: a click opens its menu, a sideways drag moves the crossover.
     int pressedSlope = -1;
     float pressX = 0.0f;
     int slopeMenuCrossover = -1;
     void openSlopeMenu (int crossover);
+
+    std::unique_ptr<SatBandPopup> popup;
 
     std::unique_ptr<juce::TextEditor> crossoverEditor;
     int typedCrossover = -1;

@@ -9,6 +9,7 @@
 #include "TestHelpers.h"
 
 #include "PluginEditor.h"
+#include "ui/sat/SatBandPopup.h"
 #include "ui/sat/SatPanel.h"
 
 #include <catch2/catch_approx.hpp>
@@ -202,13 +203,15 @@ TEST_CASE ("Saturation page: removing a band lets its neighbour take its place",
         CHECK (ui.band (2, SatField::drive) == Catch::Approx (3.0f));
     }
 
-    SECTION ("With the × that appears over the band's name")
+    SECTION ("With the × of the band's mini panel")
     {
         auto& d = ui.display();
         d.mouseMove (mouseEvent (d, d.bandArea (2).getCentre()));
-        d.mouseDown (mouseEvent (d, d.removeButton (2).getCentre()));
+        REQUIRE (d.getPopup().getBand() == 2);
+        click (d.getPopup().getRemoveButton());
         CHECK (c.getNumBands() == 3);
         CHECK (ui.band (2, SatField::drive) == Catch::Approx (4.0f));
+        CHECK (d.getPopup().getBand() == c.getSelectedBand()); // back on the selected band
     }
 
     SECTION ("Solo follows the bands that move")
@@ -378,6 +381,190 @@ TEST_CASE ("Saturation page: drive and level from the display, and the wheel", "
     drag (d, handle, handle.translated (0.0f, 6.0f / dbPerPixel));
     CHECK (ui.band (1, SatField::level) == Catch::Approx (-6.0f).margin (0.1));
     CHECK (ui.band (1, SatField::drive) == Catch::Approx (6.9f).margin (0.01)); // untouched by the level drag
+}
+
+TEST_CASE ("Saturation page: each band has a mini panel at the top, as in the EQ", "[ui][sat][phase3]")
+{
+    // P.P.'s review of 2026-12-21: style, then solo and bypass to the right of the name, × and the values.
+    SatUi ui;
+    auto& c = ui.controller();
+    auto& d = ui.display();
+    auto& popup = d.getPopup();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    setParameter (ui.processor, param::satCrossoverId (1), 200.0f);
+    setParameter (ui.processor, param::satCrossoverId (2), 2000.0f);
+    c.setValue (2, SatField::style, (float) Style::ampCrunch);
+    c.setValue (2, SatField::drive, 6.5f);
+    c.setValue (2, SatField::level, -1.0f);
+    c.setSelectedBand (0);
+    ui.page->refresh();
+
+    // Away from the display it shows the selected band; over a band, that band.
+    REQUIRE (popup.isVisible());
+    CHECK (popup.getBand() == 0);
+    d.mouseMove (mouseEvent (d, d.bandArea (2).getCentre()));
+    REQUIRE (popup.getBand() == 2);
+
+    const auto card = popup.getCardBoundsInParent();
+    CHECK (d.getLocalBounds().contains (card));
+    CHECK (std::abs ((float) card.getX() - (d.bandArea (2).getX() + ui::SatBandPopup::margin)) <= 1.0f);
+    CHECK ((float) card.getBottom() < d.yForLevel (sat::maxLevelDb)); // it never covers a level line
+
+    // Solo and bypass to the right of the name, × at the end; nothing overlaps, all inside the card.
+    auto& style = popup.getStyleButton();
+    auto& solo = popup.getSoloButton();
+    auto& bypass = popup.getBypassButton();
+    auto& remove = popup.getRemoveButton();
+    const std::array<juce::Component*, 4> row { &style, &solo, &bypass, &remove };
+    for (size_t i = 0; i < row.size(); ++i)
+    {
+        CHECK (popup.getLocalBounds().contains (row[i]->getBounds()));
+        if (i > 0)
+            CHECK (row[i]->getX() >= row[i - 1]->getRight());
+    }
+    CHECK (style.getTitle().contains ("Amp crunch"));
+    CHECK (popup.getValueTexts()[0] == "Drive 6,5 dB");
+    CHECK (popup.getValueTexts()[1] == juce::String (juce::CharPointer_UTF8 ("Nivel \xe2\x88\x92" "1,0 dB")));
+    for (auto* button : { static_cast<juce::Button*> (&style), static_cast<juce::Button*> (&solo),
+                          static_cast<juce::Button*> (&bypass), static_cast<juce::Button*> (&remove) })
+        CHECK (button->getTooltip().isNotEmpty());
+
+    SECTION ("Solo: a click toggles it, holding it is momentary")
+    {
+        solo.press (0.0);
+        solo.release (0.1);
+        CHECK (c.isSoloed (2));
+        solo.press (1.0);
+        solo.release (1.1);
+        CHECK_FALSE (c.isSoloed (2));
+        solo.press (2.0);
+        CHECK (c.isSoloed (2));
+        solo.release (3.0);
+        CHECK_FALSE (c.isSoloed (2));
+        CHECK (c.getSelectedBand() == 0); // solo does not change the selection
+    }
+
+    SECTION ("Bypass, saved as the band's parameter")
+    {
+        click (bypass);
+        CHECK (ui.band (2, SatField::bypass) == 1.0f);
+        click (bypass);
+        CHECK (ui.band (2, SatField::bypass) == 0.0f);
+    }
+
+    SECTION ("The style button selects the band and opens the grid under it")
+    {
+        click (style);
+        CHECK (c.getSelectedBand() == 2);
+        REQUIRE (ui.page->isStyleMenuOpen());
+        const auto menu = ui.page->getStyleMenu()->getBounds();
+        const auto button = style.getBounds() + popup.getPosition() + d.getPosition();
+        CHECK (ui.page->getLocalBounds().contains (menu));
+        CHECK (menu.getY() >= button.getBottom());
+        auto* grid = ui.page->getStyleMenu();
+        grid->mouseUp (mouseEvent (*grid, grid->itemBounds (Style::tubeWarm).getCentre()));
+        CHECK (ui.band (2, SatField::style) == Catch::Approx ((float) Style::tubeWarm));
+    }
+
+    SECTION ("Drive and level can be typed, inside their ranges")
+    {
+        popup.applyTyped (SatField::drive, "7,5");
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (7.5f));
+        popup.applyTyped (SatField::level, juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "3 dB")));
+        CHECK (ui.band (2, SatField::level) == Catch::Approx (-3.0f));
+        popup.applyTyped (SatField::drive, "99");
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (sat::maxDriveDb));
+        popup.applyTyped (SatField::drive, "abc");
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (sat::maxDriveDb));
+
+        // A double click on a value opens its editor, and the panel stays on the band meanwhile.
+        popup.mouseDoubleClick (mouseEvent (popup, popup.valueArea (SatField::level).getCentre().toFloat()));
+        CHECK (popup.isTyping());
+        d.mouseMove (mouseEvent (d, d.bandArea (0).getCentre()));
+        CHECK (popup.getBand() == 2);
+    }
+
+    SECTION ("The wheel over the panel changes the band's drive")
+    {
+        juce::MouseWheelDetails wheel {};
+        wheel.deltaY = 1.0f;
+        popup.mouseWheelMove (mouseEvent (popup, card.getCentre().toFloat() - popup.getPosition().toFloat()), wheel);
+        CHECK (ui.band (2, SatField::drive) == Catch::Approx (7.0f));
+    }
+
+    SECTION ("The pointer can move onto the panel; leaving the display, it goes back to the selected band")
+    {
+        d.mouseExit (mouseEvent (d, card.getCentre().toFloat()));
+        CHECK (popup.isHovered());
+        CHECK (popup.getBand() == 2);
+        popup.setHovered (false, { -10.0f, -10.0f });
+        CHECK (popup.getBand() == 0);
+    }
+
+    SECTION ("With one band, × is off")
+    {
+        c.removeBand (2);
+        c.removeBand (1);
+        ui.page->refresh();
+        d.mouseMove (mouseEvent (d, d.bandArea (0).getCentre()));
+        CHECK_FALSE (popup.getRemoveButton().isEnabled());
+    }
+}
+
+TEST_CASE ("Saturation page: a double click in a band adds a band right there", "[ui][sat][phase3]")
+{
+    // P.P.'s review of 2026-12-21; the new band copies the one it splits, as with + Banda.
+    SatUi ui;
+    auto& c = ui.controller();
+    auto& d = ui.display();
+    c.setValue (0, SatField::drive, 5.0f);
+    c.setValue (0, SatField::style, (float) Style::tubeWarm);
+    const auto y = d.yForLevel (-12.0f); // away from the slope buttons and the level handle
+    const auto doubleClick = [&] (double hz)
+    {
+        const auto at = juce::Point<float> (d.xForFrequency (hz), y);
+        d.mouseDown (mouseEvent (d, at));
+        d.mouseUp (mouseEvent (d, at));
+        d.mouseDoubleClick (mouseEvent (d, at));
+    };
+
+    doubleClick (1000.0);
+    REQUIRE (c.getNumBands() == 2);
+    CHECK (c.getCrossovers()[0] == Catch::Approx (1000.0).epsilon (0.01));
+    CHECK (c.getSelectedBand() == 1);
+    CHECK (ui.band (1, SatField::drive) == Catch::Approx (5.0f));
+    CHECK (ui.band (1, SatField::style) == Catch::Approx ((float) Style::tubeWarm));
+    CHECK (ui.band (0, SatField::drive) == Catch::Approx (5.0f));
+
+    // Between two crossovers, and kept 1/3 octave from the band's edges.
+    doubleClick (100.0);
+    REQUIRE (c.getNumBands() == 3);
+    CHECK (c.getCrossovers()[0] == Catch::Approx (100.0).epsilon (0.01));
+    CHECK (c.getCrossovers()[1] == Catch::Approx (1000.0).epsilon (0.01));
+    CHECK (c.getSelectedBand() == 1);
+
+    doubleClick (21.0);
+    REQUIRE (c.getNumBands() == 4);
+    CHECK (c.getCrossovers()[0] == Catch::Approx (20.0 * std::pow (2.0, 1.0 / 3.0)).epsilon (0.001));
+
+    // A band too narrow to split: nothing happens.
+    doubleClick (22.0);
+    CHECK (c.getNumBands() == 4);
+
+    // On a crossover the double click types its frequency; on a slope button, nothing.
+    const auto line = juce::Point<float> (d.xForFrequency (c.getCrossovers()[2]), y);
+    d.mouseDoubleClick (mouseEvent (d, line));
+    CHECK (d.isTypingCrossover());
+    CHECK (c.getNumBands() == 4);
+    d.mouseDoubleClick (mouseEvent (d, d.slopeButton (1).getCentre()));
+    CHECK (c.getNumBands() == 4);
+
+    // Up to 6 bands.
+    doubleClick (5000.0);
+    doubleClick (12000.0);
+    REQUIRE (c.getNumBands() == 6);
+    doubleClick (300.0);
+    CHECK (c.getNumBands() == 6);
 }
 
 TEST_CASE ("Saturation page: solo of several bands, toggled or held, cleared when the window closes", "[ui][sat][phase3]")

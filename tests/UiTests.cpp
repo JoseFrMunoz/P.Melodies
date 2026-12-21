@@ -18,6 +18,7 @@
 #include "ui/eq/EqPanel.h"
 #include "ui/comp/CompPanel.h"
 #include "ui/layout/SettingsPanel.h"
+#include "ui/sat/SatBandPopup.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -582,6 +583,11 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
 
         page.openStyleMenu();
         savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "03b-saturacion-estilos");
+        page.closeStyleMenu();
+
+        // The same grid from the band's mini panel (P.P.'s review, 2026-12-21).
+        page.getDisplay().getPopup().getStyleButton().onClick();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "03c-saturacion-estilos-banda");
         page.closeStyleMenu();
         pm.selectModule (ModuleId::eq);
     }

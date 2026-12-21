@@ -232,7 +232,8 @@ Medido en el Xeon de 2,1 GHz de la sesión de desarrollo. El plugin completo, es
 
 Texto para el futuro botón de información del módulo (§13, 2026-11-12).
 
-- **Bandas:** de 1 a 6. «+ Banda» divide la banda seleccionada por la mitad, y la nueva copia sus ajustes. Para quitar una, usa la × que aparece al pasar el cursor por su nombre, o la tecla Supr; la vecina ocupa su hueco. Con varias bandas a drive 0 el sonido no cambia.
+- **Bandas:** de 1 a 6. «+ Banda» divide la banda seleccionada por la mitad, y un doble clic en la pantalla divide la banda justo ahí (a 1/3 de octava como mínimo de sus bordes); en los dos casos la nueva copia sus ajustes. Para quitar una, usa la × de su mini panel o la tecla Supr; la vecina ocupa su hueco. Con varias bandas a drive 0 el sonido no cambia.
+- **Mini panel de banda:** arriba de la banda bajo el cursor (o de la seleccionada), donde estaba su nombre, como el del EQ. Lleva el estilo (abre la rejilla), y a su derecha el solo (un clic lo deja puesto, mantenerlo lo hace momentáneo) y el bypass; al final, la ×. Debajo, el drive y el nivel: doble clic para escribirlos. La rueda sobre él cambia el drive, como sobre la banda.
 - **Crossovers:** se arrastran por su línea o por su frecuencia; con doble clic en ellos se escribe la frecuencia. Siempre quedan al menos a 1/3 de octava. Cada uno tiene su pendiente (6, 12, 24 o 48 dB/oct) en el botón de mitad de su línea: un clic las muestra y la rueda las recorre. La pendiente marca cuánto se solapan las dos bandas vecinas. Con cualquier pendiente, las bandas sin procesar suman la señal original.
 - **Estilo:** cada banda tiene uno de 15, en 6 familias:
   - *Cinta:* redondea los picos y quita algo de agudos al apretar.

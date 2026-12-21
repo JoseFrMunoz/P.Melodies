@@ -14,6 +14,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 
 namespace pm
 {
@@ -47,7 +48,8 @@ public:
     /** "3 bandas", for the chain panel. */
     juce::String chainStatus() const;
 
-    void openStyleMenu();
+    /** Opens the grid of styles of the selected band: over the card's style button, or under `anchor` (the mini panel's). */
+    void openStyleMenu (std::optional<juce::Rectangle<int>> anchor = std::nullopt);
     void closeStyleMenu();
     bool isStyleMenuOpen() const noexcept { return menuLayer != nullptr; }
 
@@ -85,6 +87,7 @@ private:
     HoldToggleButton solo;
     std::unique_ptr<PillButton> bypass;
     std::unique_ptr<MenuLayer> menuLayer;
+    std::optional<juce::Rectangle<int>> menuAnchor;
 
     int shownBand = -1;
     juce::String shownSubtitle;

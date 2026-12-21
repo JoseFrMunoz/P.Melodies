@@ -77,6 +77,17 @@ public:
     */
     int addBand();
 
+    /**
+        Splits the band under `hz` there (the double click on the display, P.P.'s review of
+        2026-12-21): the new crossover goes at `hz`, moved in if needed to stay 1/3 octave from
+        the band's edges. The new upper part copies the band and is selected. Returns its index,
+        or −1 when there are 6 bands or that band is too narrow.
+    */
+    int addBandAt (double hz);
+
+    /** Band whose range holds `hz`. */
+    int bandForFrequency (double hz) const;
+
     bool canRemoveBand() const { return getNumBands() > 1; }
     void removeBand (int band);
 
@@ -104,6 +115,8 @@ public:
 private:
     void setRaw (juce::RangedAudioParameter& p, float value);
     void copyBand (int from, int to);
+    int splitBand (int band, double hz);
+    bool isWideEnough (int band) const;
     void setSoloMask (std::uint32_t mask);
 
     PMelodiesProcessor& processor;

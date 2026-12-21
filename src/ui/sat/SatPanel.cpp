@@ -58,8 +58,8 @@ juce::String signedValue (float v, int decimals)
 
 juce::String hintText()
 {
-    return text ("Arrastra los crossovers para mover los cortes (su bot\xc3\xb3n cambia la pendiente) \xc2\xb7 arrastra "
-                 "arriba/abajo dentro de una banda para cambiar su drive");
+    return text ("Doble clic en una banda: la divide ah\xc3\xad \xc2\xb7 arrastra un crossover para mover el corte (su "
+                 "bot\xc3\xb3n cambia la pendiente) \xc2\xb7 arriba/abajo en una banda: drive");
 }
 } // namespace
 
@@ -146,7 +146,7 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
 
     addBand.setIcon (icons::Icon::plus);
     addBand.setTooltip (text ("A\xc3\xb1" "adir banda\nDivide la banda seleccionada por la mitad; la nueva copia sus "
-                              "ajustes. Hasta 6 bandas."));
+                              "ajustes. Hasta 6 bandas. Tambi\xc3\xa9n con doble clic en la pantalla, donde quieras el corte."));
     addBand.onClick = [this]
     {
         controller.addBand();
@@ -162,6 +162,7 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
     solo.onChange = [this] (bool on) { controller.setSoloed (shownBand, on); };
 
     controller.onSelectionChanged = [this] { rebuildBandControls(); };
+    display.onStyleMenuRequested = [this] (juce::Rectangle<int> anchor) { openStyleMenu (anchor + display.getPosition()); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &oversampling, &addBand, &display, styleButton.get(), &solo })
         addAndMakeVisible (c);
@@ -235,14 +236,15 @@ void SatPanel::rebuildBandControls()
     repaint();
 }
 
-void SatPanel::openStyleMenu()
+void SatPanel::openStyleMenu (std::optional<juce::Rectangle<int>> anchor)
 {
     if (menuLayer != nullptr)
         return;
+    menuAnchor = anchor;
     menuLayer = std::make_unique<MenuLayer> (*this);
     menuLayer->menu.setSelected (controller.getBand (controller.getSelectedBand()).style);
     addAndMakeVisible (*menuLayer);
-    styleButton->setOpen (true);
+    styleButton->setOpen (! anchor.has_value());
     resized();
     menuLayer->menu.grabKeyboardFocus();
 }
@@ -252,6 +254,7 @@ void SatPanel::closeStyleMenu()
     if (menuLayer == nullptr)
         return;
     styleButton->setOpen (false);
+    menuLayer->setVisible (false);
     // Called from the menu's own callbacks: delete it afterwards.
     juce::MessageManager::callAsync ([layer = std::shared_ptr<MenuLayer> (menuLayer.release())] () mutable { layer.reset(); });
     repaint();
@@ -394,12 +397,29 @@ void SatPanel::resized()
     {
         menuLayer->setBounds (getLocalBounds());
         const auto size = menuLayer->menu.getPreferredBounds();
-        const auto button = styleButton->getBounds();
-        // Above the button, as in the design; below it if it does not fit.
-        auto y = button.getY() - 4 - size.getHeight();
-        if (y < 4)
-            y = button.getBottom() + 4;
-        menuLayer->menu.setBounds (size.withPosition (button.getX(), y));
+        const auto bounds = getLocalBounds().reduced (4);
+        int y = 0;
+        auto x = 0;
+        if (menuAnchor.has_value())
+        {
+            // From the mini panel: below its button, or above it if it does not fit.
+            x = menuAnchor->getX();
+            y = menuAnchor->getBottom() + 4;
+            if (y + size.getHeight() > bounds.getBottom())
+                y = menuAnchor->getY() - 4 - size.getHeight();
+        }
+        else
+        {
+            // From the card: above the button, as in the design; below it if it does not fit.
+            const auto button = styleButton->getBounds();
+            x = button.getX();
+            y = button.getY() - 4 - size.getHeight();
+            if (y < bounds.getY())
+                y = button.getBottom() + 4;
+        }
+        x = juce::jlimit (bounds.getX(), juce::jmax (bounds.getX(), bounds.getRight() - size.getWidth()), x);
+        y = juce::jlimit (bounds.getY(), juce::jmax (bounds.getY(), bounds.getBottom() - size.getHeight()), y);
+        menuLayer->menu.setBounds (size.withPosition (x, y));
     }
 }
 

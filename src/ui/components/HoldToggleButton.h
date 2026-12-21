@@ -16,7 +16,7 @@ namespace pm::ui
     "Escuchar", §12): pressing turns it on at once; releasing after a short click leaves it
     toggled, releasing after holding it goes back to how it was.
 */
-class HoldToggleButton final : public PillButton
+class HoldToggleButton : public PillButton
 {
 public:
     explicit HoldToggleButton (const juce::String& buttonText);

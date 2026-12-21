@@ -180,15 +180,37 @@ void SatController::copyBand (int from, int to)
     }
 }
 
+bool SatController::isWideEnough (int band) const { return upperEdge (band) / lowerEdge (band) >= spacing * spacing * 0.9999; }
+
 bool SatController::canAddBand() const
 {
     const auto count = getNumBands();
     if (count >= sat::maxBands)
         return false;
     for (int b = 0; b < count; ++b)
-        if (upperEdge (b) / lowerEdge (b) >= spacing * spacing * 0.9999)
+        if (isWideEnough (b))
             return true;
     return false;
+}
+
+int SatController::bandForFrequency (double hz) const
+{
+    const auto count = getNumBands();
+    for (int b = 0; b < count - 1; ++b)
+        if (hz < getCrossovers()[(size_t) b])
+            return b;
+    return count - 1;
+}
+
+int SatController::addBandAt (double hz)
+{
+    if (getNumBands() >= sat::maxBands || ! std::isfinite (hz))
+        return -1;
+    const auto band = bandForFrequency (hz);
+    if (! isWideEnough (band))
+        return -1;
+    const auto low = lowerEdge (band) * spacing, high = upperEdge (band) / spacing;
+    return splitBand (band, juce::jlimit (low, juce::jmax (low, high), hz));
 }
 
 int SatController::addBand()
@@ -197,11 +219,10 @@ int SatController::addBand()
         return -1;
 
     const auto count = getNumBands();
-    const auto wideEnough = [this] (int b) { return upperEdge (b) / lowerEdge (b) >= spacing * spacing * 0.9999; };
 
     // The selected band, or the widest one if it is too narrow.
     auto band = getSelectedBand();
-    if (! wideEnough (band))
+    if (! isWideEnough (band))
     {
         auto widest = 0.0;
         for (int b = 0; b < count; ++b)
@@ -212,8 +233,13 @@ int SatController::addBand()
             }
     }
 
+    return splitBand (band, splitFrequency (lowerEdge (band), upperEdge (band)));
+}
+
+int SatController::splitBand (int band, double newCrossover)
+{
+    const auto count = getNumBands();
     const auto crossovers = getCrossovers();
-    const auto newCrossover = splitFrequency (lowerEdge (band), upperEdge (band));
     const auto soloMask = getSoloMask();
     std::array<int, sat::maxCrossovers> slopes {};
     for (int j = 0; j < sat::maxCrossovers; ++j)

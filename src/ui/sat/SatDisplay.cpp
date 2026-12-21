@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "core/ValueFormat.h"
 #include "ui/Icons.h"
+#include "ui/sat/SatBandPopup.h"
 #include "ui/theme/LookAndFeel.h"
 
 namespace pm::ui
@@ -19,7 +20,7 @@ using param::SatField;
 juce::String text (const char* utf8) { return juce::String (juce::CharPointer_UTF8 (utf8)); }
 
 constexpr double lowestHz = 20.0, highestHz = 20000.0;
-constexpr float levelTop = 52.0f;       // +24 dB
+constexpr float levelTop = 68.0f;       // +24 dB, below the mini panel
 constexpr float levelBottomGap = 28.0f; // −24 dB, above the crossover frequencies
 constexpr float labelHeight = 14.0f;
 constexpr float labelBottomGap = 6.0f;
@@ -57,11 +58,33 @@ void drawSlopeIcon (juce::Graphics& g, juce::Rectangle<float> area, int slopeInd
 }
 } // namespace
 
-SatDisplay::SatDisplay (SatController& c) : controller (c)
+SatDisplay::SatDisplay (SatController& c) : controller (c), popup (std::make_unique<SatBandPopup> (*this, c))
 {
     setTitle (text ("Bandas de la saturaci\xc3\xb3n"));
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (true);
+
+    addChildComponent (*popup);
+    popup->onHoverChanged = [this] (bool isOver, juce::Point<float> position)
+    {
+        if (! isOver)
+            // Back on the display (or out of it): the band under the pointer there.
+            hoveredBand = getLocalBounds().toFloat().contains (position) ? bandAt (position) : -1;
+        updatePopup();
+        repaint();
+    };
+    popup->onBandsChanged = [this] (bool bandRemoved)
+    {
+        if (bandRemoved)
+            hoveredBand = -1; // the bands moved under the pointer: back to the selected one until it moves
+        updatePopup();
+        repaint();
+    };
+    popup->onStyleClicked = [this] (juce::Rectangle<int> anchor)
+    {
+        if (onStyleMenuRequested)
+            onStyleMenuRequested (anchor);
+    };
 }
 
 SatDisplay::~SatDisplay() = default;
@@ -138,16 +161,6 @@ int SatDisplay::crossoverAt (juce::Point<float> position) const
     return best;
 }
 
-juce::Rectangle<float> SatDisplay::removeButton (int band) const
-{
-    const auto area = bandArea (band);
-    const auto style = param::satStyleNames()[(int) controller.getBand (band).style];
-    const auto name = juce::String (band + 1) + text (" \xc2\xb7 ") + style;
-    const auto nameWidth = textWidth (themeOf (*this).ui (11.0f, Weight::semiBold), name);
-    const auto x = juce::jmin (area.getX() + 12.0f + nameWidth + 6.0f, area.getRight() - 18.0f);
-    return juce::Rectangle<float> (x, 9.0f, 14.0f, 14.0f);
-}
-
 float SatDisplay::yForLevel (float db) const noexcept
 {
     const auto bottom = (float) getHeight() - levelBottomGap;
@@ -199,6 +212,32 @@ void SatDisplay::refresh()
 
     if (changed)
         repaint();
+
+    // Follows automation and changes made elsewhere.
+    updatePopup();
+}
+
+int SatDisplay::popupBand() const
+{
+    const auto count = controller.getNumBands();
+    const auto valid = [count] (int b) { return b >= 0 && b < count; };
+    if (popup->isTyping() && valid (popup->getBand()))
+        return popup->getBand();
+    if ((drag == Drag::drive || drag == Drag::level) && valid (dragTarget))
+        return dragTarget;
+    if (popup->isHovered() && popup->isVisible() && valid (popup->getBand()))
+        return popup->getBand();
+    if (valid (hoveredBand))
+        return hoveredBand;
+    return controller.getSelectedBand();
+}
+
+void SatDisplay::updatePopup()
+{
+    if (getWidth() <= 0 || getHeight() <= 0)
+        return;
+    const auto band = popupBand();
+    popup->update (band, bandArea (band), getLocalBounds());
 }
 
 //==============================================================================
@@ -242,6 +281,7 @@ void SatDisplay::paint (juce::Graphics& g)
         const auto selected = controller.getSelectedBand();
         const auto soloActive = (controller.getSoloMask() & ((1u << (unsigned) count) - 1u)) != 0;
         const auto styles = param::satStyleNames();
+        const auto popupShown = popup->isVisible() ? popup->getBand() : -1;
 
         for (int b = 0; b < count; ++b)
         {
@@ -274,9 +314,9 @@ void SatDisplay::paint (juce::Graphics& g)
             if (isSelected)
                 g.fillEllipse (juce::Rectangle<float> (handleRadius * 2.0f, handleRadius * 2.0f).withCentre (levelHandle (b)));
 
-            // Name, style and drive.
+            // Name, style and drive (the band with the mini panel shows them there).
             auto label = area.reduced (12.0f, 0.0f).withTrimmedTop (9.0f);
-            if (label.getWidth() > 10.0f)
+            if (b != popupShown && label.getWidth() > 10.0f)
             {
                 const auto name = juce::String (b + 1) + text (" \xc2\xb7 ") + styles[(int) band.style];
                 g.setColour ((isSelected ? copper.interpolatedWith (c.text, 0.5f) : c.textSecondary).withMultipliedAlpha (dim));
@@ -289,15 +329,6 @@ void SatDisplay::paint (juce::Graphics& g)
                 g.setColour ((isSelected ? c.textSecondary : c.textMuted).withMultipliedAlpha (dim));
                 g.setFont (theme.mono (10.0f));
                 g.drawText (second, label.removeFromTop (14.0f), juce::Justification::centredLeft, true);
-            }
-
-            // × to remove it, while the cursor is over the band.
-            if (b == hoveredBand && controller.canRemoveBand() && drag == Drag::none)
-            {
-                const auto r = removeButton (b);
-                g.setColour (hoveringRemove ? copper : c.elevated);
-                g.fillEllipse (r);
-                icons::draw (g, icons::Icon::close, r, 10.0f, hoveringRemove ? c.onAccent : c.textSecondary, 1.6f);
             }
         }
 
@@ -332,6 +363,7 @@ void SatDisplay::paint (juce::Graphics& g)
 
 void SatDisplay::resized()
 {
+    updatePopup();
     if (crossoverEditor != nullptr && typedCrossover >= 0)
         crossoverEditor->setBounds (crossoverLabel (typedCrossover).expanded (10.0f, 3.0f).toNearestInt());
 }
@@ -342,27 +374,29 @@ void SatDisplay::mouseMove (const juce::MouseEvent& e)
     const auto slope = slopeButtonAt (e.position);
     const auto crossover = slope >= 0 ? -1 : crossoverAt (e.position);
     const auto band = bandAt (e.position);
-    const auto overRemove = slope < 0 && crossover < 0 && controller.canRemoveBand()
-                            && removeButton (band).expanded (2.0f).contains (e.position);
 
-    setMouseCursor (slope >= 0 || overRemove ? juce::MouseCursor::PointingHandCursor
-                    : crossover >= 0         ? juce::MouseCursor::LeftRightResizeCursor
-                                             : juce::MouseCursor::UpDownResizeCursor);
+    setMouseCursor (slope >= 0      ? juce::MouseCursor::PointingHandCursor
+                    : crossover >= 0 ? juce::MouseCursor::LeftRightResizeCursor
+                                     : juce::MouseCursor::UpDownResizeCursor);
 
-    if (slope != hoveredSlope || crossover != hoveredCrossover || band != hoveredBand || overRemove != hoveringRemove)
+    if (slope != hoveredSlope || crossover != hoveredCrossover || band != hoveredBand)
     {
         hoveredSlope = slope;
         hoveredCrossover = crossover;
         hoveredBand = band;
-        hoveringRemove = overRemove;
+        updatePopup();
         repaint();
     }
 }
 
-void SatDisplay::mouseExit (const juce::MouseEvent&)
+void SatDisplay::mouseExit (const juce::MouseEvent& e)
 {
     hoveredCrossover = hoveredBand = hoveredSlope = -1;
-    hoveringRemove = false;
+    // Into the mini panel (a child): it stays on its band; anywhere else, it goes back to the selected one.
+    const auto local = (e.position - popup->getPosition().toFloat()).roundToInt();
+    if (popup->isVisible() && popup->hitTest (local.x, local.y))
+        popup->setHovered (true, e.position);
+    updatePopup();
     repaint();
 }
 
@@ -409,21 +443,13 @@ void SatDisplay::mouseDown (const juce::MouseEvent& e)
 
     const auto band = bandAt (e.position);
 
-    if (controller.canRemoveBand() && removeButton (band).expanded (2.0f).contains (e.position))
-    {
-        controller.removeBand (band);
-        hoveredBand = -1;
-        hoveringRemove = false;
-        repaint();
-        return;
-    }
-
     if (band == controller.getSelectedBand() && levelHandle (band).getDistanceFrom (e.position) <= handleRadius + 4.0f)
     {
         drag = Drag::level;
         dragTarget = band;
         dragStartValue = controller.getBand (band).levelDb;
         controller.beginGesture (band, SatField::level);
+        updatePopup();
         return;
     }
 
@@ -432,6 +458,7 @@ void SatDisplay::mouseDown (const juce::MouseEvent& e)
     dragTarget = band;
     dragStartValue = controller.getBand (band).driveDb;
     controller.beginGesture (band, SatField::drive);
+    updatePopup();
     repaint();
 }
 
@@ -477,6 +504,7 @@ void SatDisplay::mouseDrag (const juce::MouseEvent& e)
     }
 
     lastDragY = e.position.y;
+    updatePopup();
     repaint();
 }
 
@@ -499,6 +527,7 @@ void SatDisplay::mouseUp (const juce::MouseEvent&)
     }
     drag = Drag::none;
     dragTarget = -1;
+    updatePopup();
     repaint();
 }
 
@@ -507,7 +536,21 @@ void SatDisplay::mouseDoubleClick (const juce::MouseEvent& e)
     if (slopeButtonAt (e.position) >= 0)
         return;
     if (const auto crossover = crossoverAt (e.position); crossover >= 0)
+    {
         beginTypingCrossover (crossover);
+        return;
+    }
+    const auto selected = controller.getSelectedBand();
+    if (levelHandle (selected).getDistanceFrom (e.position) <= handleRadius + 4.0f)
+        return;
+
+    // Anywhere else in a band: a new band splits it right there (as the + of Saturn 2).
+    if (controller.addBandAt (frequencyForX (e.position.x)) >= 0)
+    {
+        hoveredBand = bandAt (e.position);
+        updatePopup();
+        repaint();
+    }
 }
 
 void SatDisplay::stepSlope (int crossover, int steps)
@@ -580,6 +623,8 @@ bool SatDisplay::keyPressed (const juce::KeyPress& key)
     if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && controller.canRemoveBand())
     {
         controller.removeBand (controller.getSelectedBand());
+        hoveredBand = -1;
+        updatePopup();
         repaint();
         return true;
     }
