@@ -11,6 +11,7 @@
 #include "PluginEditor.h"
 #include "ui/sat/SatBandPopup.h"
 #include "ui/sat/SatPanel.h"
+#include "core/SatModulationStore.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -728,4 +729,440 @@ TEST_CASE ("Saturation page: a drive set in the display changes the sound", "[ui
     for (int i = 12000; i < 24000; ++i)
         difference = juce::jmax (difference, std::abs (driven.getSample (0, i) - clean.getSample (0, i)));
     CHECK (difference > 0.01f);
+}
+
+//==============================================================================
+// Modulation (designs 08, §12 «Saturación: modulación»): the row, the menu and the editors.
+
+namespace
+{
+template <typename Fn>
+void forEachChild (juce::Component& root, Fn&& fn)
+{
+    for (auto* child : root.getChildren())
+    {
+        fn (*child);
+        forEachChild (*child, fn);
+    }
+}
+
+void clickAt (juce::Component& c, juce::Point<float> position, juce::ModifierKeys mods = {})
+{
+    c.mouseDown (mouseEvent (c, position, mods));
+    c.mouseUp (mouseEvent (c, position, mods));
+}
+
+void clickChip (ui::ModulationRow& row, int source)
+{
+    auto* chip = row.findChip (source);
+    REQUIRE (chip != nullptr);
+    clickAt (*chip, chip->getLocalBounds().getCentre().toFloat());
+}
+
+/** Chooses an item of "+ Modulación" (0: follower, 1: generator) as the user does. */
+void chooseFromAddMenu (ui::SatPanel& page, int item)
+{
+    if (page.getAddSourceMenu() == nullptr)
+        click (page.getModulationRow().getAddButton());
+    auto* menu = page.getAddSourceMenu();
+    REQUIRE (menu != nullptr);
+    clickAt (*menu, menu->getItemBounds (item).getCentre().toFloat());
+}
+} // namespace
+
+TEST_CASE ("Saturation modulation: the row sits under the band card, empty by default", "[ui][sat][mod][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& row = page.getModulationRow();
+    CHECK (page.getDisplay().getHeight() == 162);
+    CHECK (row.getHeight() == ui::SatPanel::modulationRowHeight);
+    CHECK (page.getLocalBounds().contains (row.getBounds()));
+    CHECK (row.getY() >= page.getKnob (SatField::low)->getBounds().getBottom());
+    CHECK_FALSE (row.getBounds().intersects (page.getDisplay().getBounds()));
+
+    // §12 (P.P., 2026-12-21): no modulation by default.
+    CHECK (row.getNumChips() == 0);
+    CHECK (row.getHint().startsWith ("Sin modulaciones"));
+    CHECK (row.getAddButton().isEnabled());
+    CHECK (row.getBounds().contains (row.getAddButton().getBounds() + row.getPosition()));
+    CHECK (page.getSourceEditor() == nullptr);
+}
+
+TEST_CASE ("Saturation modulation: the add button offers the two kinds and adds the chosen one, up to 4 of each",
+           "[ui][sat][mod][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& row = page.getModulationRow();
+    auto& store = ui.processor.getSatModulation();
+
+    click (row.getAddButton());
+    auto* menu = page.getAddSourceMenu();
+    REQUIRE (menu != nullptr);
+    CHECK (menu->isAvailable (false));
+    CHECK (menu->isAvailable (true));
+    // Above the button, inside the page.
+    const auto button = row.getAddButton().getBounds() + row.getPosition();
+    CHECK (menu->getBottom() <= button.getY());
+    CHECK (page.getLocalBounds().contains (menu->getBounds()));
+
+    clickAt (*menu, menu->getItemBounds (0).getCentre().toFloat());
+    CHECK (page.getAddSourceMenu() == nullptr);
+    CHECK (store.get().followers[0].exists);
+    CHECK (row.getNumChips() == 1);
+    CHECK (row.getChipSource (0) == 0);
+    // The new source's editor opens and its chip is outlined; the hint says how to connect it.
+    REQUIRE (page.getSourceEditor() != nullptr);
+    CHECK (page.getSourceEditor()->getSource() == 0);
+    CHECK (row.getSelectedSource() == 0);
+    CHECK (row.getHint().startsWith ("Arrastra el punto"));
+
+    chooseFromAddMenu (page, 1);
+    CHECK (store.get().generators[0].exists);
+    CHECK (row.getNumChips() == 2);
+    CHECK (page.getSourceEditor()->getSource() == sat::mod::generatorSource (0));
+
+    // Escape or a click outside closes the menu without adding anything.
+    click (row.getAddButton());
+    REQUIRE (page.getAddSourceMenu() != nullptr);
+    page.getAddSourceMenu()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    CHECK (page.getAddSourceMenu() == nullptr);
+    CHECK (row.getNumChips() == 2);
+
+    for (int i = 0; i < 3; ++i)
+        chooseFromAddMenu (page, 0);
+    CHECK (row.getNumChips() == 5);
+
+    // Followers are full: that item is greyed out and does nothing.
+    click (row.getAddButton());
+    menu = page.getAddSourceMenu();
+    REQUIRE (menu != nullptr);
+    CHECK_FALSE (menu->isAvailable (false));
+    CHECK (menu->isAvailable (true));
+    clickAt (*menu, menu->getItemBounds (0).getCentre().toFloat());
+    CHECK (page.getAddSourceMenu() != nullptr);
+    CHECK (row.getNumChips() == 5);
+    page.closeAddSourceMenu();
+
+    for (int i = 0; i < 3; ++i)
+        chooseFromAddMenu (page, 1);
+    CHECK (row.getNumChips() == 8);
+    CHECK_FALSE (row.getAddButton().isEnabled());
+
+    // Eight chips still fit: inside the row, apart, and clear of the button.
+    for (int i = 0; i < row.getNumChips(); ++i)
+    {
+        const auto chip = row.getChip (i).getBounds();
+        INFO ("chip " << i << " " << chip.toString());
+        CHECK (row.getLocalBounds().contains (chip));
+        CHECK (chip.getWidth() >= 60);
+        CHECK_FALSE (chip.intersects (row.getAddButton().getBounds()));
+        if (i > 0)
+            CHECK (chip.getX() >= row.getChip (i - 1).getBounds().getRight());
+    }
+}
+
+TEST_CASE ("Saturation modulation: a chip opens and closes its editor, over the display", "[ui][sat][mod][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& row = page.getModulationRow();
+    page.addSource (false);
+    page.addSource (true);
+    page.closeSourceEditor();
+    CHECK (row.getSelectedSource() == -1);
+
+    clickChip (row, 0);
+    auto* editor = page.getSourceEditor();
+    REQUIRE (editor != nullptr);
+    CHECK (editor->getSource() == 0);
+    CHECK (row.getSelectedSource() == 0);
+    CHECK (page.getLocalBounds().contains (editor->getBounds()));
+    CHECK (page.getDisplay().getBounds().contains (editor->getBounds()));
+    CHECK (editor->getWidth() == ui::SourceEditor::width);
+    CHECK (editor->getHeight() == ui::SourceEditor::height);
+
+    // Another chip: its editor replaces this one. The same chip again closes it.
+    clickChip (row, sat::mod::generatorSource (0));
+    REQUIRE (page.getSourceEditor() != nullptr);
+    CHECK (page.getSourceEditor()->getSource() == sat::mod::generatorSource (0));
+    clickChip (row, sat::mod::generatorSource (0));
+    CHECK (page.getSourceEditor() == nullptr);
+    CHECK (row.getSelectedSource() == -1);
+
+    // × closes it too; the source keeps working.
+    clickChip (row, 0);
+    REQUIRE (page.getSourceEditor() != nullptr);
+    click (page.getSourceEditor()->getCloseButton());
+    CHECK (page.getSourceEditor() == nullptr);
+    CHECK (ui.processor.getSatModulation().get().followers[0].exists);
+
+    // The header's controls do not overlap and stay inside the card.
+    clickChip (row, 0);
+    editor = page.getSourceEditor();
+    std::vector<juce::Component*> header { &editor->getInputDropdown(), &editor->getModeSelector(), &editor->getListenButton(),
+                                           &editor->getCloseButton(), &editor->getGraph() };
+    for (size_t i = 0; i < header.size(); ++i)
+    {
+        INFO (header[i]->getTitle() << " " << header[i]->getBounds().toString());
+        CHECK (editor->getLocalBounds().contains (header[i]->getBounds()));
+        for (size_t j = i + 1; j < header.size(); ++j)
+            CHECK_FALSE (header[i]->getBounds().intersects (header[j]->getBounds()));
+    }
+}
+
+TEST_CASE ("Saturation modulation: the follower's editor sets what it hears, its mode and its times",
+           "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& store = ui.processor.getSatModulation();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    page.refresh();
+    const auto source = page.addSource (false);
+    auto* editor = page.getSourceEditor();
+    REQUIRE (editor != nullptr);
+
+    // Entrada, Sidechain, Banda 1 … Banda 3.
+    auto& input = editor->getInputDropdown();
+    CHECK (input.getSelectedIndex() == inputMain);
+    input.setSelectedIndex (bandInput (2), juce::sendNotificationSync);
+    CHECK (store.get().followers[(size_t) source].input == bandInput (2));
+    input.setSelectedIndex (inputSidechain, juce::sendNotificationSync);
+    CHECK (store.get().followers[(size_t) source].input == inputSidechain);
+
+    editor->getModeSelector().setSelectedIndex (1, juce::sendNotificationSync);
+    CHECK (store.get().followers[(size_t) source].transient);
+    editor->getModeSelector().setSelectedIndex (0, juce::sendNotificationSync);
+    CHECK_FALSE (store.get().followers[(size_t) source].transient);
+
+    auto* attack = editor->findKnob ("Attack");
+    auto* release = editor->findKnob ("Release");
+    REQUIRE (attack != nullptr);
+    REQUIRE (release != nullptr);
+    CHECK_FALSE (attack->isParameter()); // §12 answer 11: not automatable
+    CHECK (attack->getValueText() == "10 ms");
+    CHECK (release->getValueText() == "150 ms");
+    const auto dial = juce::Point<float> ((float) attack->getWidth() * 0.5f, 20.0f);
+    drag (*attack, dial, dial - juce::Point<float> (0.0f, 40.0f));
+    CHECK (store.get().followers[(size_t) source].attackMs > 10.0f);
+    drag (*release, dial, dial + juce::Point<float> (0.0f, 40.0f));
+    CHECK (store.get().followers[(size_t) source].releaseMs < 150.0f);
+    attack->resetToDefault();
+    CHECK (store.get().followers[(size_t) source].attackMs == Catch::Approx (10.0f));
+
+    // Changes made elsewhere (a preset, the host) show on the next refresh.
+    store.edit ([source] (Settings& m)
+    {
+        m.followers[(size_t) source].attackMs = 2.5f;
+        m.followers[(size_t) source].transient = true;
+        m.followers[(size_t) source].input = bandInput (0);
+    });
+    page.refresh();
+    CHECK (attack->getValueText() == "2,5 ms");
+    CHECK (editor->getModeSelector().getSelectedIndex() == 1);
+    CHECK (editor->getInputDropdown().getSelectedIndex() == bandInput (0));
+
+    // The chip's second line says what it hears and how.
+    CHECK (ui::modview::summary (store.get(), source) == juce::String (juce::CharPointer_UTF8 ("Banda 1 \xc2\xb7 transitorio")));
+}
+
+TEST_CASE ("Saturation modulation: the generator's editor, its values and the envelope's handles", "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    using H = ui::SourceEditor;
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& store = ui.processor.getSatModulation();
+    const auto source = page.addSource (true);
+    REQUIRE (source == generatorSource (0));
+    auto* editor = page.getSourceEditor();
+    REQUIRE (editor != nullptr);
+    const auto gen = [&] { return store.get().generators[0]; };
+
+    editor->getModeSelector().setSelectedIndex (1, juce::sendNotificationSync);
+    CHECK (gen().neutralSustain);
+
+    for (const auto* name : { "Threshold", "Delay", "Attack", "Decay", "Sustain", "Hold", "Release" })
+    {
+        INFO (name);
+        auto* knob = editor->findKnob (name);
+        REQUIRE (knob != nullptr);
+        CHECK (editor->getLocalBounds().contains (knob->getBounds()));
+        CHECK_FALSE (knob->getBounds().intersects (editor->getGraph().getBounds()));
+    }
+    CHECK (editor->findKnob ("Threshold")->getValueText() == juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92" "24,0 dB")));
+    CHECK (editor->findKnob ("Sustain")->getValueText() == "45 %");
+    CHECK (editor->findKnob ("Decay")->getValueText() == "120 ms");
+
+    // Values drag up and down, like the band's mini panel.
+    auto& hold = *editor->findKnob ("Hold");
+    drag (hold, { 10.0f, 9.0f }, { 10.0f, -31.0f });
+    CHECK (gen().holdMs > 50.0f);
+    auto& threshold = *editor->findKnob ("Threshold");
+    const auto dial = juce::Point<float> ((float) threshold.getWidth() * 0.5f, 20.0f);
+    drag (threshold, dial, dial - juce::Point<float> (0.0f, 30.0f));
+    CHECK (gen().thresholdDb > -24.0f);
+
+    auto& graph = editor->getGraph();
+    const auto handle = [&] (H::GeneratorHandle h) { return editor->getHandlePosition (h); };
+    const auto dragHandle = [&] (H::GeneratorHandle h, juce::Point<float> by) { drag (graph, handle (h), handle (h) + by); };
+
+    // Sideways: times. The end of the attack moves right, so the attack is longer, and so on.
+    const auto before = gen();
+    dragHandle (H::attackEnd, { 20.0f, 0.0f });
+    CHECK (gen().attackMs > before.attackMs);
+    CHECK (gen().sustain == before.sustain);
+    dragHandle (H::releaseEnd, { -20.0f, 0.0f });
+    CHECK (gen().releaseMs < before.releaseMs);
+    dragHandle (H::delayEnd, { 15.0f, 0.0f });
+    CHECK (gen().delayMs > 0.0f);
+
+    // Up and down: sustain.
+    dragHandle (H::releaseStart, { 0.0f, -20.0f });
+    CHECK (gen().sustain > before.sustain);
+    const auto sustainNow = gen().sustain;
+    dragHandle (H::decayEnd, { 0.0f, 30.0f });
+    CHECK (gen().sustain < sustainNow);
+
+    // Middle dots bend the curve: up makes the attack start fast (negative slope), the decay slow.
+    dragHandle (H::attackSlope, { 0.0f, -20.0f });
+    CHECK (gen().attackSlope < 0.0f);
+    dragHandle (H::decaySlope, { 0.0f, -20.0f });
+    CHECK (gen().decaySlope > 0.0f);
+    dragHandle (H::releaseSlope, { 0.0f, 20.0f });
+    CHECK (gen().releaseSlope < 0.0f);
+    // A double click makes it straight again.
+    graph.mouseDoubleClick (mouseEvent (graph, handle (H::attackSlope)));
+    CHECK (gen().attackSlope == 0.0f);
+
+    // Dragging never goes out of range.
+    dragHandle (H::releaseEnd, { 3000.0f, 0.0f });
+    CHECK (gen().releaseMs == Catch::Approx (maxGeneratorReleaseMs));
+    dragHandle (H::releaseStart, { 0.0f, -3000.0f });
+    CHECK (gen().sustain == 1.0f);
+    CHECK (gen().exists);
+    CHECK (gen().input == inputMain);
+}
+
+TEST_CASE ("Saturation modulation: listening hears the source, and never stays on behind the user's back",
+           "[ui][sat][mod][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& p = ui.processor;
+    const auto follower = page.addSource (false);
+    auto* editor = page.getSourceEditor();
+    REQUIRE (editor != nullptr);
+
+    auto& listen = editor->getListenButton();
+    listen.press (0.0);
+    listen.release (0.1); // a click: stays on
+    CHECK (p.getSaturationListenSource() == follower);
+    listen.press (1.0);
+    listen.release (1.1);
+    CHECK (p.getSaturationListenSource() == -1);
+    listen.press (2.0); // held: only while pressed
+    CHECK (p.getSaturationListenSource() == follower);
+    listen.release (3.0);
+    CHECK (p.getSaturationListenSource() == -1);
+
+    // Closing the editor stops it.
+    listen.press (4.0);
+    listen.release (4.1);
+    page.closeSourceEditor();
+    CHECK (p.getSaturationListenSource() == -1);
+
+    // Another editor shows it off; closing the window stops it too, and it is never saved.
+    const auto generator = page.addSource (true);
+    page.getSourceEditor()->getListenButton().press (5.0);
+    page.getSourceEditor()->getListenButton().release (5.1);
+    CHECK (p.getSaturationListenSource() == generator);
+    page.refresh();
+    CHECK (page.getSourceEditor()->getListenButton().isOn());
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    PMelodiesProcessor other;
+    other.setStateInformation (state.getData(), (int) state.getSize());
+    CHECK (other.getSaturationListenSource() == -1);
+    p.editorBeingDeleted (ui.editor.get());
+    ui.editor.reset();
+    CHECK (p.getSaturationListenSource() == -1);
+}
+
+TEST_CASE ("Saturation modulation: removing a source takes its chip, its editor and its connections",
+           "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& row = page.getModulationRow();
+    auto& store = ui.processor.getSatModulation();
+    const auto follower = page.addSource (false);
+    page.addSource (true);
+    store.edit ([follower] (Settings& m) { m.connect (follower, Target::forBand (0, BandTarget::drive)); });
+    clickChip (row, follower);
+    REQUIRE (page.getSourceEditor() != nullptr);
+    page.getSourceEditor()->getListenButton().press (0.0);
+    page.getSourceEditor()->getListenButton().release (0.1);
+    REQUIRE (ui.processor.getSaturationListenSource() == follower);
+
+    row.removeSource (follower); // the chip's right-click menu
+    page.refresh();
+    CHECK_FALSE (store.get().sourceExists (follower));
+    CHECK (store.get().findSlot (follower, Target::forBand (0, BandTarget::drive)) < 0);
+    CHECK (row.getNumChips() == 1);
+    CHECK (row.findChip (follower) == nullptr);
+    CHECK (page.getSourceEditor() == nullptr);
+    CHECK (ui.processor.getSaturationListenSource() == -1);
+
+    // Removed elsewhere (a preset loaded): the row follows.
+    store.edit ([] (Settings& m) { m = Settings {}; });
+    page.refresh();
+    CHECK (row.getNumChips() == 0);
+    CHECK (row.getHint().startsWith ("Sin modulaciones"));
+}
+
+TEST_CASE ("Saturation modulation: every control of the row, the menu and the editors has a help tooltip",
+           "[ui][sat][mod][tooltips][phase3]")
+{
+    SatUi ui;
+    auto& page = *ui.page;
+    page.addSource (false);
+    page.addSource (true);
+    page.closeSourceEditor();
+
+    int checked = 0;
+    const auto checkAll = [&]
+    {
+        forEachChild (page, [&] (juce::Component& c)
+        {
+            const auto interactive = dynamic_cast<juce::Button*> (&c) != nullptr || dynamic_cast<ui::Knob*> (&c) != nullptr
+                                     || dynamic_cast<ui::SegmentedSelector*> (&c) != nullptr
+                                     || dynamic_cast<ui::Dropdown*> (&c) != nullptr;
+            if (! interactive || c.findParentComponentOfClass<ui::Dropdown>() != nullptr)
+                return;
+            auto* client = dynamic_cast<juce::TooltipClient*> (&c);
+            INFO (c.getTitle());
+            REQUIRE (client != nullptr);
+            CHECK (client->getTooltip().isNotEmpty());
+            ++checked;
+        });
+        // The chips are not buttons, but they say what they do.
+        auto& row = page.getModulationRow();
+        for (int i = 0; i < row.getNumChips(); ++i)
+        {
+            auto* client = dynamic_cast<juce::TooltipClient*> (&row.getChip (i));
+            REQUIRE (client != nullptr);
+            CHECK (client->getTooltip().contains ("Clic derecho"));
+        }
+    };
+
+    page.openSourceEditor (0);
+    checkAll();
+    page.openSourceEditor (sat::mod::generatorSource (0));
+    checkAll();
+    CHECK (checked > 40);
 }

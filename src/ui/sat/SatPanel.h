@@ -9,7 +9,9 @@
 #include "ui/components/Knob.h"
 #include "ui/components/SegmentedSelector.h"
 #include "ui/sat/SatController.h"
+#include "ui/sat/ModulationRow.h"
 #include "ui/sat/SatDisplay.h"
+#include "ui/sat/SourceEditor.h"
 #include "ui/sat/StyleMenu.h"
 
 #include <array>
@@ -31,7 +33,10 @@ namespace pm::ui
         ┌ band display ─────────────────────────────────────────────────────────────────────────┐
         ┌ BANDA 2 · ESTILO [Válvula cálida ^]  Drive Mix Feedback Frec.FB Dynamics Nivel  [Solo] ┐
         │ TONO DE LA BANDA   Graves  Medios  Agudos  Presencia                            [Bypass]│
-        Arrastra los crossovers para mover los cortes · …
+        MODULACIÓN  (● Seguidor 1) (● Generador 1)  [+ Modulación]  hint
+
+    The modulation (designs 08): a source's chip opens its editor over the display; "+ Modulación"
+    opens the menu of kinds above the button.
 */
 class SatPanel final : public juce::Component
 {
@@ -65,14 +70,27 @@ public:
     Knob* getKnob (param::SatField field) const;
     int getShownBand() const noexcept { return shownBand; }
 
+    // Modulation.
+    ModulationRow& getModulationRow() noexcept { return modulationRow; }
+    void openAddSourceMenu();
+    void closeAddSourceMenu();
+    AddSourceMenu* getAddSourceMenu() noexcept;
+    /** Adds a source of that kind (as the menu does) and opens its editor. Returns it, or −1 when full. */
+    int addSource (bool generator);
+    void openSourceEditor (int source);
+    void closeSourceEditor();
+    SourceEditor* getSourceEditor() noexcept { return sourceEditor.get(); }
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int displayHeight = 186;
+    static constexpr int displayHeight = 162;
+    static constexpr int modulationRowHeight = 40;
 
 private:
     class StyleButton;
     class MenuLayer;
+    class AddMenuLayer;
 
     void rebuildBandControls();
     float read (const char* parameterId) const;
@@ -88,10 +106,13 @@ private:
     std::unique_ptr<PillButton> bypass;
     std::unique_ptr<MenuLayer> menuLayer;
     std::optional<juce::Rectangle<int>> menuAnchor;
+    ModulationRow modulationRow;
+    std::unique_ptr<AddMenuLayer> addMenuLayer;
+    std::unique_ptr<SourceEditor> sourceEditor;
 
     int shownBand = -1;
     juce::String shownSubtitle;
-    juce::Rectangle<int> headerArea, oversamplingLabel, card, styleLabel, toneSeparator, toneLabel, hint;
+    juce::Rectangle<int> headerArea, oversamplingLabel, card, styleLabel, toneSeparator, toneLabel;
 };
 
 } // namespace pm::ui

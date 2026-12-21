@@ -19,6 +19,8 @@
 #include "ui/comp/CompPanel.h"
 #include "ui/layout/SettingsPanel.h"
 #include "ui/sat/SatBandPopup.h"
+#include "ui/sat/SatPanel.h"
+#include "core/SatModulationStore.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -589,6 +591,42 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
         page.getDisplay().getPopup().getStyleButton().onClick();
         savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "03c-saturacion-estilos-banda");
         page.closeStyleMenu();
+
+        // Modulation (designs 08): the menu of "+ Modulación", then a follower and a generator with their editors.
+        page.openAddSourceMenu();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08a-modulacion-menu");
+        page.closeAddSourceMenu();
+        const auto follower = page.addSource (false);
+        const auto generator = page.addSource (true);
+        processor.getSatModulation().edit ([&] (sat::mod::Settings& m)
+        {
+            m.followers[(size_t) follower].input = sat::mod::bandInput (0);
+            m.followers[(size_t) follower].attackMs = 5.0f;
+            m.followers[(size_t) follower].releaseMs = 120.0f;
+        });
+        {
+            // Hits over a quiet bed, so the follower has something to follow.
+            auto hits = makeNoise (2, 96000, 0.02f);
+            for (int i = 0; i < hits.getNumSamples(); i += 9600)
+                for (int k = 0; k < 2400 && i + k < hits.getNumSamples(); ++k)
+                    for (int ch = 0; ch < 2; ++ch)
+                        hits.setSample (ch, i + k, hits.getSample (ch, i + k) * 30.0f * std::exp (-(float) k / 600.0f));
+            runProcessor (processor, hits, blockSizes (hits.getNumSamples(), 512));
+        }
+        page.openSourceEditor (follower);
+        pm.refresh();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08b-modulacion-seguidor");
+        page.openSourceEditor (generator);
+        runProcessor (processor, makeNoise (2, 4800, 0.3f), blockSizes (4800, 512));
+        pm.refresh();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08c-modulacion-generador");
+        page.closeSourceEditor();
+        for (int s = 0; s < 3; ++s)
+            page.addSource (false);
+        page.addSource (true);
+        page.closeSourceEditor();
+        pm.refresh();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08d-modulacion-fila-llena");
         pm.selectModule (ModuleId::eq);
     }
 

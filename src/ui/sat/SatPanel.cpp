@@ -5,6 +5,7 @@
 #include "ui/sat/SatPanel.h"
 
 #include "PluginProcessor.h"
+#include "core/SatModulationStore.h"
 #include "core/ValueFormat.h"
 #include "ui/Icons.h"
 #include "ui/theme/LookAndFeel.h"
@@ -56,11 +57,6 @@ juce::String signedValue (float v, int decimals)
     return (v > 0.5f * std::pow (10.0f, (float) -decimals) ? "+" : "") + format::number (v, decimals, true);
 }
 
-juce::String hintText()
-{
-    return text ("Doble clic en una banda: la divide ah\xc3\xad \xc2\xb7 arrastra un crossover para mover el corte (su "
-                 "bot\xc3\xb3n cambia la pendiente) \xc2\xb7 arriba/abajo en una banda: drive");
-}
 } // namespace
 
 //==============================================================================
@@ -126,6 +122,31 @@ private:
     SatPanel& panel;
 };
 
+/** Covers the page while the menu of "+ Modulación" is open: a click outside it closes it. */
+class SatPanel::AddMenuLayer final : public juce::Component
+{
+public:
+    explicit AddMenuLayer (SatPanel& p) : panel (p)
+    {
+        setTitle (text ("A\xc3\xb1" "adir modulaci\xc3\xb3n"));
+        addAndMakeVisible (menu);
+        menu.onChoose = [this] (bool generator)
+        {
+            auto& owner = panel;
+            owner.closeAddSourceMenu();
+            owner.addSource (generator);
+        };
+        menu.onClose = [this] { panel.closeAddSourceMenu(); };
+    }
+
+    void mouseDown (const juce::MouseEvent&) override { panel.closeAddSourceMenu(); }
+
+    AddSourceMenu menu;
+
+private:
+    SatPanel& panel;
+};
+
 //==============================================================================
 SatPanel::SatPanel (PMelodiesProcessor& p)
     : processor (p),
@@ -134,7 +155,8 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
       addBand ("Banda"),
       display (controller),
       styleButton (std::make_unique<StyleButton>()),
-      solo ("Solo")
+      solo ("Solo"),
+      modulationRow (p)
 {
     setTitle (text ("Saturaci\xc3\xb3n multibanda"));
     auto& state = processor.getState();
@@ -164,7 +186,16 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
     controller.onSelectionChanged = [this] { rebuildBandControls(); };
     display.onStyleMenuRequested = [this] (juce::Rectangle<int> anchor) { openStyleMenu (anchor + display.getPosition()); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &oversampling, &addBand, &display, styleButton.get(), &solo })
+    modulationRow.onAddClicked = [this] { addMenuLayer != nullptr ? closeAddSourceMenu() : openAddSourceMenu(); };
+    modulationRow.onSourceClicked = [this] (int source)
+    {
+        if (sourceEditor != nullptr && sourceEditor->getSource() == source)
+            closeSourceEditor();
+        else
+            openSourceEditor (source);
+    };
+
+    for (auto* c : std::initializer_list<juce::Component*> { &oversampling, &addBand, &display, styleButton.get(), &solo, &modulationRow })
         addAndMakeVisible (c);
 
     rebuildBandControls();
@@ -173,8 +204,9 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
 
 SatPanel::~SatPanel()
 {
-    // Closing the window never leaves bands in solo behind the user's back.
+    // Closing the window never leaves bands in solo, or a source being heard, behind the user's back.
     processor.setSaturationSoloMask (0);
+    processor.setSaturationListenSource (-1);
 }
 
 float SatPanel::read (const char* parameterId) const
@@ -260,6 +292,70 @@ void SatPanel::closeStyleMenu()
     repaint();
 }
 
+AddSourceMenu* SatPanel::getAddSourceMenu() noexcept { return addMenuLayer != nullptr ? &addMenuLayer->menu : nullptr; }
+
+void SatPanel::openAddSourceMenu()
+{
+    if (addMenuLayer != nullptr)
+        return;
+    const auto& m = processor.getSatModulation().get();
+    auto followers = 0, generators = 0;
+    for (int s = 0; s < sat::mod::maxSources; ++s)
+        if (m.sourceExists (s))
+            (sat::mod::isFollower (s) ? followers : generators)++;
+
+    addMenuLayer = std::make_unique<AddMenuLayer> (*this);
+    addMenuLayer->menu.setAvailable (followers < sat::mod::maxFollowers, generators < sat::mod::maxGenerators);
+    addAndMakeVisible (*addMenuLayer);
+    resized();
+    addMenuLayer->menu.grabKeyboardFocus();
+}
+
+void SatPanel::closeAddSourceMenu()
+{
+    if (addMenuLayer == nullptr)
+        return;
+    addMenuLayer->setVisible (false);
+    // Called from the menu's own callbacks: delete it afterwards.
+    juce::MessageManager::callAsync ([layer = std::shared_ptr<AddMenuLayer> (addMenuLayer.release())] () mutable { layer.reset(); });
+}
+
+int SatPanel::addSource (bool generator)
+{
+    auto source = -1;
+    processor.getSatModulation().edit ([&] (sat::mod::Settings& m) { source = m.addSource (generator); });
+    modulationRow.refresh();
+    if (source >= 0)
+        openSourceEditor (source);
+    return source;
+}
+
+void SatPanel::openSourceEditor (int source)
+{
+    if (! processor.getSatModulation().get().sourceExists (source))
+        return;
+    closeSourceEditor();
+    sourceEditor = std::make_unique<SourceEditor> (processor, source, [this] { return controller.getNumBands(); });
+    sourceEditor->onClose = [this] { closeSourceEditor(); };
+    addAndMakeVisible (*sourceEditor);
+    if (menuLayer != nullptr)
+        menuLayer->toFront (false);
+    modulationRow.setSelectedSource (source);
+    resized();
+}
+
+void SatPanel::closeSourceEditor()
+{
+    if (sourceEditor == nullptr)
+        return;
+    modulationRow.setSelectedSource (-1);
+    sourceEditor->setVisible (false);
+    // Maybe called from the editor's own × button: delete it afterwards. It stops listening now.
+    if (processor.getSaturationListenSource() == sourceEditor->getSource())
+        processor.setSaturationListenSource (-1);
+    juce::MessageManager::callAsync ([e = std::shared_ptr<SourceEditor> (sourceEditor.release())] () mutable { e.reset(); });
+}
+
 void SatPanel::refresh()
 {
     if (controller.getSelectedBand() != shownBand)
@@ -273,6 +369,15 @@ void SatPanel::refresh()
     solo.setOn (controller.isSoloed (shownBand));
     addBand.setEnabled (controller.canAddBand());
     display.refresh();
+
+    modulationRow.refresh();
+    if (sourceEditor != nullptr)
+    {
+        if (processor.getSatModulation().get().sourceExists (sourceEditor->getSource()))
+            sourceEditor->refresh();
+        else
+            closeSourceEditor(); // removed from its chip
+    }
 
     if (const auto s = subtitle(); s != shownSubtitle)
     {
@@ -317,10 +422,6 @@ void SatPanel::paint (juce::Graphics& g)
     g.drawText ("TONO DE LA BANDA", toneLabel, juce::Justification::centredLeft, false);
     g.setColour (c.border);
     g.fillRect (toneSeparator);
-
-    g.setColour (c.textMuted);
-    g.setFont (theme.ui (11.0f));
-    g.drawText (hintText(), hint, juce::Justification::centredLeft, true);
 }
 
 void SatPanel::resized()
@@ -391,7 +492,24 @@ void SatPanel::resized()
         }
 
     area.removeFromTop (8);
-    hint = area.removeFromTop (16);
+    modulationRow.setBounds (area.removeFromTop (modulationRowHeight));
+
+    if (sourceEditor != nullptr)
+    {
+        // Over the display, as in designs 08-02 and 08-03.
+        const auto position = display.getPosition() + juce::Point<int> (86, 2);
+        const auto x = juce::jmin (position.x, juce::jmax (0, getWidth() - 4 - SourceEditor::width));
+        sourceEditor->setBounds (x, position.y, SourceEditor::width, SourceEditor::height);
+    }
+
+    if (addMenuLayer != nullptr)
+    {
+        addMenuLayer->setBounds (getLocalBounds());
+        const auto button = modulationRow.getAddButton().getBounds() + modulationRow.getPosition();
+        const auto x = juce::jmax (4, juce::jmin (button.getX(), getWidth() - 16 - AddSourceMenu::width));
+        const auto y = juce::jmax (4, button.getY() - 6 - AddSourceMenu::menuHeight);
+        addMenuLayer->menu.setBounds (x, y, AddSourceMenu::width, AddSourceMenu::menuHeight);
+    }
 
     if (menuLayer != nullptr)
     {

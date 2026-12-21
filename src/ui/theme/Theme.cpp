@@ -119,6 +119,10 @@ const Theme& Theme::dark()
         // 12° steps (the gold is at about 92°).
         c.eqBand = { hex (0xF7AB64), hex (0xEEB15B), hex (0xE1B856), hex (0xD3BE58),
                      hex (0xC3C55F), hex (0xB0CA6C), hex (0x9CCF7B), hex (0x87D38C) };
+
+        // Saturation modulation (approved mockup, 2026-12-21): teal followers, lilac generators.
+        c.modFollower = hex (0x4FBFA8);
+        c.modGenerator = hex (0xA58BF0);
         return t;
     }();
 

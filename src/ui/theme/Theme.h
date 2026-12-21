@@ -45,6 +45,8 @@ struct Palette
     juce::Colour axisText;       // scale numbers of graphs
     std::array<juce::Colour, numModules> module; // EQ, compressor, saturation, distortion
     std::array<juce::Colour, 8> eqBand;          // one per EQ band, close to the EQ colour (§12)
+    juce::Colour modFollower;    // saturation modulation: envelope followers (§12)
+    juce::Colour modGenerator;   // saturation modulation: envelope generators
 };
 
 /** Sizes in base (100 %) pixels, from docs/design. */
@@ -102,6 +104,9 @@ struct Theme
     {
         return colours.eqBand[(size_t) juce::jlimit (0, (int) colours.eqBand.size() - 1, band)];
     }
+
+    /** Colour of a modulation source of the saturation (0–3 followers, 4–7 generators). */
+    juce::Colour modulationColour (int source) const noexcept { return source < 4 ? colours.modFollower : colours.modGenerator; }
 
     /** "Oscuro", the default theme (docs/design/html/07-plantillas-de-aspecto.html). */
     static const Theme& dark();
