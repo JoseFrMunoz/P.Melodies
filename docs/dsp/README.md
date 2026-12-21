@@ -84,7 +84,7 @@ Curva estática con rodilla suave, detector con ramas suaves, realimentación si
 
 ## Fase 3: saturación multibanda
 
-Crossovers Linkwitz-Riley con compensación de fase (suma plana con 1 a 6 bandas), curvas de saturación reutilizables, los 15 estilos con su color y su compensación de nivel, dynamics, feedback estable, aliasing medido y CPU: [`saturacion.md`](saturacion.md).
+Crossovers Linkwitz-Riley con compensación de fase (suma plana con 1 a 6 bandas), curvas de saturación reutilizables, los 15 estilos con su color y su compensación de nivel, dynamics, feedback estable, aliasing medido, CPU y la modulación (seguidor y generador de envolvente): [`saturacion.md`](saturacion.md).
 
 ## Herramientas de medida de los tests (`tests/Measurement.h`)
 

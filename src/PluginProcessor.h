@@ -6,6 +6,7 @@
 
 #include "core/AudioEngine.h"
 #include "core/Parameters.h"
+#include "core/SatModulationStore.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -26,8 +27,9 @@ public:
     /**
         Version of the saved-state format. Increase it and extend migrateState() when it changes.
         2: the chain order moved from the "chainOrder" parameter to the chainOrder property.
+        3: the saturation's modulation ("SatModulation" child; absent in older states = none).
     */
-    static constexpr int stateVersion = 2;
+    static constexpr int stateVersion = 3;
 
     static inline const juce::Identifier stateType { "PMelodiesState" };
     static inline const juce::Identifier stateVersionProperty { "stateVersion" };
@@ -128,6 +130,22 @@ public:
     void setSaturationSoloMask (std::uint32_t mask) noexcept { saturationSolo.store (mask); }
     std::uint32_t getSaturationSoloMask() const noexcept { return saturationSolo.load(); }
 
+    /**
+        The saturation's modulation (sources and slots, §12): part of the state, not parameters.
+        Edit it on the message thread; it reaches the audio thread lock-free.
+    */
+    SatModulationStore& getSatModulation() noexcept { return satModulation; }
+
+    /**
+        Saturation "Escuchar": the source whose input is heard (-1 for none). Interface state like
+        the EQ solo: not automated and not saved. Any thread.
+    */
+    void setSaturationListenSource (int source) noexcept { saturationListen.store (source); }
+    int getSaturationListenSource() const noexcept { return saturationListen.load(); }
+
+    /** What the saturation's modulation is doing now (sources, destinations), for the interface. */
+    sat::mod::Monitor& getSaturationMonitor() noexcept { return engine.getSaturationModulation(); }
+
     /** Reported latency in milliseconds, for the footer. */
     double getLatencyMilliseconds() const noexcept;
 
@@ -138,8 +156,11 @@ private:
     static BusesProperties makeBusesProperties();
     void applyEqAnalyzer();
 
-    /** Parameters plus the chain order and the EQ solo band, as the engine reads them each block. */
-    EngineParameters readEngineParameters() const noexcept;
+    /**
+        Parameters plus the chain order, the solos and the saturation's modulation, as the engine
+        reads them each block (audio thread; also prepareToPlay(), never at the same time).
+    */
+    EngineParameters readEngineParameters() noexcept;
 
     /** Copies the order from the state tree to the audio thread. */
     void syncChainOrder();
@@ -148,7 +169,9 @@ private:
     void valueTreeRedirected (juce::ValueTree& tree) override;
 
     juce::AudioProcessorValueTreeState state;
+    SatModulationStore satModulation { state.state };
     std::atomic<int> eqSoloBand { -1 };
+    std::atomic<int> saturationListen { -1 };
     std::atomic<bool> compressorListen { false };
     std::atomic<std::uint32_t> saturationSolo { 0 };
     param::ParameterReader reader;

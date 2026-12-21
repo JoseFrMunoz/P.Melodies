@@ -263,6 +263,9 @@ int SatController::splitBand (int band, double newCrossover)
     for (int b = count; b > band; --b)
         copyBand (b - 1, b);
 
+    // The modulation follows the bands and crossovers (the new band copies the slots too).
+    processor.getSatModulation().edit ([band] (sat::mod::Settings& m) { m.bandInserted (band); });
+
     const auto low = soloMask & ((1u << (unsigned) (band + 1)) - 1u);
     const auto high = (soloMask >> (unsigned) (band + 1)) << (unsigned) (band + 2);
     setSoloMask (low | high | (((soloMask >> (unsigned) band) & 1u) << (unsigned) (band + 1)));
@@ -295,6 +298,9 @@ void SatController::removeBand (int band)
 
     for (int b = band; b < count - 1; ++b)
         copyBand (b + 1, b);
+
+    // The modulation of the band (and of the crossover that went) goes with it.
+    processor.getSatModulation().edit ([band] (sat::mod::Settings& m) { m.bandRemoved (band); });
 
     const auto low = soloMask & ((1u << (unsigned) band) - 1u);
     const auto high = (soloMask >> (unsigned) (band + 1)) << (unsigned) band;

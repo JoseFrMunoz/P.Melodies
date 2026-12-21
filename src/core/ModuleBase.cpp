@@ -270,7 +270,11 @@ void ModuleBase::process (juce::dsp::AudioBlock<float> block, const SidechainBlo
 
     // 3. Wet path, in place. A module that reads the sidechain gets it at the same rate.
     const auto factorIndex = usesOversampling ? activeOversamplingIndex : 0;
-    const SidechainBlock* coreSidechain = usesSidechain ? sidechain : nullptr;
+    const auto wantsSidechainNow = usesSidechain && wantsSidechain();
+    if (wantsSidechainNow && ! sidechainWanted && usesOversampling)
+        sidechainOversampling.reset();
+    sidechainWanted = wantsSidechainNow;
+    const SidechainBlock* coreSidechain = wantsSidechainNow ? sidechain : nullptr;
     SidechainBlock upsampledSidechain;
 
     if (coreSidechain != nullptr && factorIndex > 0)

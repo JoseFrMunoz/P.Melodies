@@ -93,8 +93,69 @@ void CrossoverNetwork::prepare (double newSampleRate) noexcept
     for (int j = 0; j < maxCrossovers; ++j)
         logFrequency[(size_t) j] = logTarget[(size_t) j] = std::log (1000.0);
     glideRemaining = 0;
+    modulation = modulationTarget = modulationStep = {};
+    modulationRemaining = 0;
+    modulationActive = false;
+    setModulationRange (minCrossoverHz, crossoverLimit (sampleRate));
     updateCoefficients();
     reset();
+}
+
+void CrossoverNetwork::setModulationRange (double lowestHz, double highestHz) noexcept
+{
+    lowestLog = std::log (std::max (1.0, lowestHz));
+    highestLog = std::log (std::clamp (highestHz, lowestHz, 0.49 * sampleRate));
+}
+
+void CrossoverNetwork::setModulation (const std::array<double, maxCrossovers>& octaves, int rampSamples) noexcept
+{
+    constexpr double ln2 = 0.69314718055994530942;
+    auto any = false;
+    for (size_t j = 0; j < (size_t) maxCrossovers; ++j)
+    {
+        modulationTarget[j] = std::isfinite (octaves[j]) ? octaves[j] * ln2 : 0.0;
+        any = any || modulationTarget[j] > 0.0 || modulationTarget[j] < 0.0 || modulation[j] > 0.0 || modulation[j] < 0.0;
+    }
+
+    if (! any)
+    {
+        // Already at rest: nothing to do (and nothing changes the unmodulated path).
+        if (modulationActive)
+        {
+            modulationActive = false;
+            updateCoefficients();
+        }
+        modulationRemaining = 0;
+        return;
+    }
+
+    modulationActive = true;
+    if (rampSamples <= 0)
+    {
+        modulation = modulationTarget;
+        modulationRemaining = 0;
+        updateCoefficients();
+        return;
+    }
+
+    for (size_t j = 0; j < (size_t) maxCrossovers; ++j)
+        modulationStep[j] = (modulationTarget[j] - modulation[j]) / rampSamples;
+    modulationRemaining = rampSamples;
+}
+
+void CrossoverNetwork::advanceModulation (int numSamples) noexcept
+{
+    const auto steps = std::min (numSamples, modulationRemaining);
+    modulationRemaining -= steps;
+    if (modulationRemaining == 0)
+    {
+        modulation = modulationTarget;
+        // Back at rest: the next update uses the knobs alone, as without modulation.
+        modulationActive = std::any_of (modulation.begin(), modulation.end(), [] (double m) { return m > 0.0 || m < 0.0; });
+    }
+    else
+        for (size_t j = 0; j < (size_t) maxCrossovers; ++j)
+            modulation[j] += modulationStep[j] * steps;
 }
 
 void CrossoverNetwork::setStructure (int bands, const SlopeIndices& slopeIndices) noexcept
@@ -149,6 +210,11 @@ double CrossoverNetwork::getCurrentFrequency (int crossover) const noexcept
     return std::exp (logFrequency[(size_t) std::clamp (crossover, 0, maxCrossovers - 1)]);
 }
 
+double CrossoverNetwork::getAppliedFrequency (int crossover) const noexcept
+{
+    return std::exp (applied[(size_t) std::clamp (crossover, 0, maxCrossovers - 1)]);
+}
+
 void CrossoverNetwork::reset() noexcept
 {
     for (auto& c : channels)
@@ -157,9 +223,27 @@ void CrossoverNetwork::reset() noexcept
 
 void CrossoverNetwork::updateCoefficients() noexcept
 {
+    applied = logFrequency;
+    if (modulationActive)
+    {
+        // Each one inside its room: above the one below as it ends up, below the knob of the
+        // one above, 1/3 octave from both (never pushing them).
+        const auto spacing = minCrossoverSpacingOctaves * 0.69314718055994530942;
+        const auto count = numBands - 1;
+        for (int j = 0; j < count; ++j)
+        {
+            const auto knob = logFrequency[(size_t) j];
+            auto low = j == 0 ? lowestLog : applied[(size_t) (j - 1)] + spacing;
+            auto high = j == count - 1 ? highestLog : logFrequency[(size_t) (j + 1)] - spacing;
+            low = std::min (low, knob);
+            high = std::max (high, knob);
+            applied[(size_t) j] = std::clamp (knob + modulation[(size_t) j], low, high);
+        }
+    }
+
     for (size_t j = 0; j < (size_t) maxCrossovers; ++j)
     {
-        const auto g = std::tan (pi * std::exp (logFrequency[j]) / sampleRate);
+        const auto g = std::tan (pi * std::exp (applied[j]) / sampleRate);
         auto& c = coefficients[j];
         c.onePole = g / (1.0 + g);
         design (c.butterworth2, g, kButterworth2);
@@ -262,11 +346,14 @@ void CrossoverNetwork::process (const float* const* input, int numChannels, floa
     {
         if (samplesToUpdate <= 0)
         {
-            if (glideRemaining > 0)
-            {
+            const auto gliding = glideRemaining > 0;
+            const auto modulated = modulationActive; // also the last update on the way back to rest
+            if (gliding)
                 advanceGlide (updateInterval);
+            if (modulationRemaining > 0)
+                advanceModulation (updateInterval);
+            if (gliding || modulated)
                 updateCoefficients();
-            }
             samplesToUpdate = updateInterval;
         }
 

@@ -1,6 +1,6 @@
 # Saturación multibanda: diseño del DSP
 
-Código: `src/dsp/sat/` (crossovers, curvas, estilos y su compensación) y `src/modules/sat/` (banda y módulo). Tests: `tests/SatDspTests.cpp` y `tests/SatModuleTests.cpp`; la interfaz, en `tests/SatUiTests.cpp`.
+Código: `src/dsp/sat/` (crossovers, curvas, estilos y su compensación), `src/dsp/mod/` (fuentes de modulación) y `src/modules/sat/` (banda, módulo y modulación). Tests: `tests/SatDspTests.cpp` y `tests/SatModuleTests.cpp`; la modulación, en §13; la interfaz, en `tests/SatUiTests.cpp`.
 
 La especificación (§6) pide una saturación por bandas con estilos analógicos y controles independientes por banda. Las respuestas de P.P. a las nueve preguntas de la fase 3 (§12, 2026-11-27) fijan cómo suena cada parte. Este documento explica cómo está hecho. Referencia de comportamiento: Saturn 2 (regla 8: ni su código, ni su nombre, ni su interfaz).
 
@@ -226,7 +226,10 @@ Medido en el Xeon de 2,1 GHz de la sesión de desarrollo. El plugin completo, es
 - U. Zölzer (ed.), *DAFX: Digital Audio Effects*, 2.ª ed., Wiley, 2011, cap. 4 (distorsión, curvas de saturación y énfasis).
 - J. Pakarinen, D. T. Yeh, "A Review of Digital Techniques for Modeling Vacuum-Tube Guitar Amplifiers", *Computer Music Journal* 33(2), 2009 (curvas asimétricas y armónicos pares).
 - G. A. Baker, P. Graves-Morris, *Padé Approximants*, Cambridge University Press, 1996 (aproximante de la tanh).
-- Manual de FabFilter Saturn 2: solo el comportamiento (bandas, estilos, feedback, dynamics), regla 8.
+- D. Giannoulis, M. Massberg, J. D. Reiss, "Digital Dynamic Range Compressor Design—A Tutorial and Analysis", *JAES* 60(6), 2012 (detector de picos con dos velocidades, usado por el seguidor de envolvente).
+- N. Redmon, "Envelope generators—ADSR", EarLevel Engineering, 2013 (etapas con curvas exponenciales del generador de envolvente).
+- F. Renn-Giles, D. Rowland, "Real-time 101", Audio Developer Conference, 2019 (paso de datos entre hilos sin locks; el triple búfer).
+- Manual de FabFilter Saturn 2: solo el comportamiento (bandas, estilos, feedback, dynamics y modulación: seguidor y generador de envolvente), regla 8.
 
 ## 12. Descripción para el usuario
 
@@ -252,3 +255,157 @@ Texto para el futuro botón de información del módulo (§13, 2026-11-12).
 - **Nivel:** volumen de salida de la banda. También se cambia arrastrando el punto de su línea en la pantalla.
 - **Solo y Bypass:** el solo deja oír solo esa banda (puede haber varias). Un clic lo deja activado; mantenerlo pulsado lo activa solo mientras lo pulsas. No se guarda. El bypass deja la banda sin procesar; se guarda y se puede automatizar.
 - **Oversampling:** procesa la saturación a 2, 4 u 8 veces la frecuencia de muestreo para reducir el aliasing. Si la calidad global es mayor, manda la global. La latencia del plugin no cambia.
+- **Modulación:** se explica cuando llegue su interfaz (siguiente paso de la fase 3).
+
+## 13. Modulación
+
+Decisiones de P.P.: §12, «Saturación: modulación» (2026-12-21). Referencia de comportamiento: Saturn 2, resumida en [`docs/referencias/saturn-2-modulacion.md`](../referencias/saturn-2-modulacion.md) (regla 8: solo el comportamiento). Solo hay dos fuentes: el seguidor de envolvente y el generador de envolvente. Por ahora es solo el motor: la interfaz llega en el siguiente paso de la fase.
+
+Código:
+- `src/dsp/mod/`: las fuentes.
+- `src/modules/sat/SatModulation.*`: los ajustes.
+- `ToneTables.*` y `SatModulationMonitor.h`: tablas de tono y valores para la interfaz.
+- `src/core/SatModulationStore.*`: el estado.
+
+Tests: `tests/ModDspTests.cpp`, `tests/SatModulationTests.cpp` y `tests/SatModulationStateTests.cpp`.
+
+```
+entrada ───┐                                                       ┌─ 10 controles de cada banda
+sidechain ─┼─ picos ─ seguidor (×4) / generador (×4) ─ slots (×32) ─┼─ crossovers
+banda n ───┘   (frecuencia base)       0 … 1          cantidad,     └─ cantidad de otro slot (un nivel)
+                                                      signo, on/off
+
+valor de un destino = limitar (control + Σ signo · cantidad · fuente, 0 … 1)   en la escala 0–1 del control
+```
+
+### 13.1 Fuentes
+
+- Hasta 4 seguidores («Seguidor 1–4») y 4 generadores («Generador 1–4»).
+- Cada fuente escucha la entrada del plugin, el sidechain o una banda (antes de su procesado).
+- Funcionan a la frecuencia base, no a la de oversampling: sus tiempos no dependen del oversampling. Reciben el pico de todos los canales en cada muestra base (el mayor de las `factor` muestras internas que le corresponden).
+- Un reinicio del núcleo (bandas, pendiente, oversampling) no las para.
+- Un reset del host o volver a encender el módulo las deja en reposo.
+
+### 13.2 Seguidor de envolvente (`EnvelopeFollower`)
+
+1. **Picos retenidos 5 ms** (máximo deslizante), así un tono estable da un nivel estable y no sigue cada media onda.
+2. **Nivel en dB:** −60 dB o menos da 0 y 0 dB da 1, en línea recta en dB (respuesta 8).
+3. **Modo envolvente:** el nivel en dB pasa por un suavizador de un polo con dos velocidades (*smooth branching*, como el detector del compresor). Un salto cubre el 63 % de su tamaño en el tiempo de ataque al subir y en el de liberación al bajar.
+4. **Modo transitorio:** una envolvente rápida (0,5 ms de subida, 20 ms de bajada) menos una lenta (25 ms y 20 ms), las dos en la escala 0–1, y solo la parte positiva. Un sonido estable da 0; un golpe da un pico tan alto como fuerte es. Después pasa por el ataque y la liberación del usuario.
+5. Los dos detectores calculan siempre, así que cambiar de modo continúa desde donde estaba el otro.
+
+Rangos: ataque de 0,1 a 500 ms y liberación de 1 a 5000 ms. Por defecto, 10 y 150 ms.
+
+### 13.3 Generador de envolvente (`EnvelopeGenerator`)
+
+1. **Picos retenidos 20 ms**, para que una nota grave no cierre la puerta entre dos medias ondas.
+2. **Puerta con histéresis de 3 dB** (respuesta 9): se abre al superar el umbral y se cierra 3 dB por debajo de él.
+3. **Etapas:** reposo → retardo → ataque (hasta 1) → caída (hasta el sostenido) → sostenido mientras la puerta está abierta. Al cerrarse, desde cualquiera de ellas: mantener (queda donde está) → liberación (hasta 0).
+4. **Redisparo:** si la puerta se abre durante el mantener, la liberación o el ataque, el ataque sigue desde el valor actual. Para eso busca el punto de su curva que tiene ese valor, así que nada salta (respuesta 9).
+5. **Pendientes:** ataque, caída y liberación siguen y = (e^(k·u) − 1) / (e^k − 1), con u de 0 a 1 a lo largo de la etapa y k = 8 × pendiente.
+   - Pendiente 0: línea recta.
+   - Pendiente negativa: empieza rápido.
+   - Pendiente positiva: empieza lento.
+6. **Rango:** normal (0 … 1) o sostenido neutro (envolvente − sostenido; el sostenido da 0).
+7. **Cambiar el sostenido** mientras se sostiene hace un deslizamiento de 5 ms, sin saltos.
+
+Rangos:
+- umbral de −60 a 0 dB;
+- retardo, caída y mantener hasta 5 s;
+- ataque desde 0,1 ms;
+- liberación hasta 10 s;
+- pendientes de −1 a 1.
+
+Por defecto: umbral −24 dB, ataque 8 ms, caída 120 ms, sostenido 0,45, mantener 50 ms y liberación 300 ms.
+
+### 13.4 Slots y destinos
+
+- **Slot:** une una fuente con un destino. Lleva una cantidad (0–1; por defecto 50 %), un signo y un interruptor. Hay hasta 32.
+- **Destinos** (respuesta 7):
+  - los 10 controles continuos de cada banda: drive, mix, feedback, Frec. FB, dynamics, los cuatro de tono y nivel;
+  - cada crossover;
+  - la cantidad de otro slot.
+- **Todo en la escala 0–1 del control:**
+  - drive de 0 a 24 dB;
+  - mix y feedback de 0 a 1;
+  - Frec. FB, logarítmica de 20 Hz a 20 kHz;
+  - dynamics de −1 a 1;
+  - tono de −12 a 12 dB;
+  - nivel de −24 a 24 dB.
+
+  Una cantidad de 50 % con la fuente a 1 mueve el control media escala.
+- **Drive:**
+  - el drive modulado y el Dynamics se suman, y el total se limita a 0–24 dB (respuesta 2);
+  - la compensación de nivel y la profundidad del color del estilo siguen al control, no al valor modulado, como ya hacía el Dynamics (respuesta 1). Así el drive modulado se oye como más empuje y más volumen, y el estilo no se rediseña mientras se mueve.
+- **Crossovers** (respuesta 3):
+  - un desplazamiento de 1 recorre la escala entera del control, log2 (1000) ≈ 10 octavas;
+  - el crossover modulado se detiene a 1/3 de octava del valor aplicado del de abajo y del control del de arriba, sin empujarlos;
+  - si su propio control ya está más cerca, el límite se abre hasta el control;
+  - nunca baja de 20 Hz ni sube del límite de la frecuencia de muestreo.
+- **Modular un slot** (respuesta 5): solo un nivel.
+  - cantidad efectiva = limitar (cantidad + Σ signo · cantidad · fuente, 0, 1);
+  - un slot que modula a otro no se puede modular;
+  - una fuente no modula su propia conexión.
+- **Al añadir o quitar bandas** (`bandInserted`, `bandRemoved`), las conexiones siguen a su banda y a su crossover:
+  - al añadir, la banda nueva copia las de la banda de la que sale, como copia sus ajustes;
+  - al quitar una banda se van sus conexiones y las del crossover que desaparece;
+  - una fuente que escuchaba la banda quitada pasa a escuchar la que ocupa su sitio.
+
+### 13.5 Cómo se procesa
+
+- **Sin ningún slot encendido** (y nada volviendo al reposo): el bloque se procesa exactamente como sin modulación. Las fuentes, si las hay, solo escuchan.
+- **Con algún slot encendido**, el bloque avanza en pasos de 16 muestras base (0,33 ms a 48 kHz). En cada paso:
+  1. **Crossovers:** se procesan con la modulación del paso anterior. Eso rompe el bucle de un seguidor de banda que mueve su propio crossover.
+  2. **Fuentes:** se calculan sobre ese paso.
+  3. **Destinos:** se calcula dónde debe acabar cada uno.
+  4. **Bandas:** llegan a ese valor en línea recta a lo largo del paso.
+- **La modulación se suma después del suavizado de 20 ms del control:** mover el control sigue deslizándose y la modulación no se retrasa.
+- **Cálculos de cada destino:**
+  - **Drive:** se recalcula cada 4 muestras internas mientras está modulado.
+  - **Tono:** un control de tono modulado lee sus coeficientes de una tabla precalculada:
+    - un diseño cada 0,25 dB de −12 a 12 dB, para cada factor de oversampling, interpolado y con rampa;
+    - se calcula una vez por frecuencia base y se comparte entre instancias;
+    - mientras está modulado, el filtro funciona siempre (a 0 dB es la identidad), para no encenderse y apagarse al moverse;
+    - al dejar de modularse vuelve al diseño exacto.
+  - **Frec. FB:** el filtro del feedback se recalcula cada 32 muestras con el valor modulado; al terminar vuelve al del control.
+- **Al desconectar:** cada destino vuelve a su control en un paso. Cuando todo está en reposo, la banda vuelve a ser neutra si sus ajustes lo son, y el módulo vuelve al camino sin modulación.
+
+### 13.6 Cuándo es idéntico a la entrada
+
+- **Con fuentes pero sin ningún slot encendido:** el módulo queda en espera (`isCoreIdle`). Las fuentes funcionan (la interfaz las enseña) y la salida es la entrada retrasada, bit a bit.
+- **Si las bandas no son neutras:** la salida es bit a bit la misma que sin fuentes.
+- **Al desconectar el último slot:** con bandas neutras, vuelve a ser idéntica bit a bit.
+- **Sidechain:** solo se sobremuestrea cuando alguna fuente escucha el sidechain (`wantsSidechain`).
+
+### 13.7 «Escuchar»
+
+- Hace sonar la entrada de una fuente en lugar de la salida: la entrada, el sidechain o la banda antes de su procesado.
+- Se impone a cualquier solo (respuesta 4).
+- Entra y sale con un fundido de 20 ms.
+- No toca el procesado: al quitarlo, la salida es la misma que si no se hubiera usado.
+- Como el solo, es estado de la interfaz: no se guarda.
+
+### 13.8 Estado e hilos
+
+- **Estado** (respuesta 11): la modulación vive en el estado como un hijo `SatModulation` del árbol (fuentes y slots, en texto legible). Es `stateVersion` 3.
+  - No son parámetros del plugin: la lista de automatización de FL Studio y los proyectos anteriores no cambian.
+  - Un proyecto antiguo se carga sin modulación.
+  - Cualquier dato dañado se repara al leerlo (`Settings::sanitise`).
+- **Hacia el audio:** la interfaz edita en el hilo de mensajes. Cada cambio, también un proyecto cargado por el host, se convierte en una estructura fija y llega al audio por un triple búfer (`dsp::TripleBuffer`), sin locks ni reservas.
+- **Hacia la interfaz:** el juego de módulos que se oye publica en `Monitor`, con atómicos:
+  - el valor de cada fuente;
+  - el nivel que oye cada fuente;
+  - la etapa del generador;
+  - el destino modulado de cada control;
+  - 2 s de historia a 128 puntos por segundo.
+
+### 13.9 CPU
+
+Medido como en §10, en la ejecución del 2026-12-21. El peor caso son 6 bandas a 48 dB/oct con drive, feedback, dynamics y tono, más 4 seguidores, 4 generadores y los 32 slots ocupados (todos los crossovers; drive, graves, Frec. FB y presencia de cada banda; y más), con sidechain:
+
+| Caso | Sin modulación | Con todo modulado |
+|---|---:|---:|
+| 6 bandas a 2x | 15,8 % | 17,6 % |
+| 6 bandas con el oversampling propio a 8x | 45,7 % | 52,3 % |
+
+Antes de las optimizaciones de §13.5, una versión de prueba del mismo caso costaba unas 6 veces más a 2x (≈ 75 % frente a 12 % en aquella medida): rediseñar los filtros de tono y el color del estilo en cada muestra era lo que más pesaba. Las fuentes cuestan alrededor del 1 %, y el sidechain sobremuestreado entre 0,3 % (2x) y 1,2 % (8x).

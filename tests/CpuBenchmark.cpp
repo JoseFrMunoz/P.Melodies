@@ -9,6 +9,7 @@
 //
 // If PM_CPU_REPORT names a file, the table is appended to it in Markdown.
 
+#include "ModulationHelpers.h"
 #include "TestHelpers.h"
 
 #include "core/Parameters.h"
@@ -146,7 +147,8 @@ CpuResult measureCompressor (const std::string& name, int globalQuality, int sty
     The saturation working on noise with n bands, each with drive (and, when `everything`, also
     feedback, dynamics and the four tone filters). The rest of the plugin at its defaults.
 */
-CpuResult measureSaturation (const std::string& name, int globalQuality, int bands, int slope, bool everything, int oversampling = 0)
+CpuResult measureSaturation (const std::string& name, int globalQuality, int bands, int slope, bool everything, int oversampling = 0,
+                             bool modulated = false)
 {
     PMelodiesProcessor processor;
     prepareProcessor (processor, sampleRate, blockSize, 2);
@@ -175,12 +177,15 @@ CpuResult measureSaturation (const std::string& name, int globalQuality, int ban
         }
     }
 
-    const auto noise = makeNoise (2, blockSize, 0.5f);
-    juce::AudioBuffer<float> io (2, blockSize);
+    if (modulated)
+        processor.getSatModulation().set (fullModulation (bands, true));
+
+    const auto noise = makeNoise (4, blockSize, 0.5f);
+    juce::AudioBuffer<float> io (modulated ? 4 : 2, blockSize); // with the sidechain when modulated
     juce::MidiBuffer midi;
     return measure (name, [&]
     {
-        refill (io, noise, 2);
+        refill (io, noise, io.getNumChannels());
         processor.processBlock (io, midi);
     });
 }
@@ -242,6 +247,8 @@ TEST_CASE ("CPU use of the plugin and of the oversampling infrastructure", "[.cp
     results.push_back (measureSaturation ("Saturation, 3 bands at 24 dB/oct with drive, 2x", 1, 3, 2, false));
     results.push_back (measureSaturation ("Saturation, 6 bands at 48 dB/oct with drive, feedback, dynamics and tone, 2x", 1, 6, 3, true));
     results.push_back (measureSaturation ("Same, with the saturation's own 8x", 1, 6, 3, true, 3));
+    results.push_back (measureSaturation ("Same at 2x, with 4 followers, 4 generators and the 32 slots (sidechain too)", 1, 6, 3, true, 0, true));
+    results.push_back (measureSaturation ("Same modulation, with the saturation's own 8x", 1, 6, 3, true, 3, true));
     results.push_back (measureOversampledChain ("4 active modules at 2x (default playing quality)", 1));
     results.push_back (measureOversampledChain ("4 active modules at 8x (default export quality)", 3));
     results.push_back (measureOversampledChain ("4 active modules at 16x (maximum quality)", 4));

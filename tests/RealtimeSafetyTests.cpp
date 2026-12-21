@@ -5,6 +5,7 @@
 // Spec §3.1: no memory allocation on the audio thread.
 
 #include "AllocationTracker.h"
+#include "ModulationHelpers.h"
 #include "TestHelpers.h"
 
 #include "core/Parameters.h"
@@ -75,6 +76,48 @@ TEST_CASE ("processBlock never allocates, whatever the block size and settings",
 
     if (! tracksMalloc())
         WARN ("Only operator new is tracked on this platform (malloc is tracked on Linux CI).");
+}
+
+TEST_CASE ("processBlock with the saturation's modulation never allocates", "[realtime][sat][mod][phase3]")
+{
+    PMelodiesProcessor processor;
+    prepareProcessor (processor, 48000.0, 512, 2);
+    setParameter (processor, param::id::satBands, 5.0f);
+    for (int b = 0; b < 6; ++b)
+        setParameter (processor, param::satBandId (b, param::SatField::drive), 6.0f);
+    processor.getSatModulation().set (pmtest::fullModulation (6, true));
+
+    juce::AudioBuffer<float> buffer (4, 3000);
+    juce::MidiBuffer midi;
+    juce::Random random (2);
+    const auto processBlocks = [&]
+    {
+        long long allocations = 0;
+        for (const auto n : { 1, 7, 512, 3000, 64, 33 })
+        {
+            juce::AudioBuffer<float> io (buffer.getArrayOfWritePointers(), 4, n);
+            for (int ch = 0; ch < 4; ++ch)
+                for (int i = 0; i < n; ++i)
+                    io.setSample (ch, i, 0.7f * (2.0f * random.nextFloat() - 1.0f));
+            ScopedAllocationCounter counter;
+            processor.processBlock (io, midi);
+            allocations += counter.getCount();
+        }
+        return allocations;
+    };
+
+    CHECK (processBlocks() == 0);
+    for (int round = 0; round < 16; ++round)
+    {
+        // Edits from the interface happen on the message thread; only processing is counted.
+        processor.getSatModulation().set (round % 5 == 4 ? sat::mod::Settings {} : pmtest::fullModulation (1 + round % 6, round % 2 == 0));
+        setParameter (processor, param::id::satBands, (float) (round % 6));
+        setParameter (processor, param::id::satOversampling, (float) (round % 4));
+        processor.setSaturationListenSource (round % 3 == 0 ? round % sat::mod::maxSources : -1);
+        processor.setSaturationSoloMask (round % 4 == 1 ? 1u : 0u);
+        INFO ("round " << round);
+        CHECK (processBlocks() == 0);
+    }
 }
 
 TEST_CASE ("The engine with active oversampling never allocates", "[realtime][phase0]")

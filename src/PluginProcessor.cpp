@@ -35,13 +35,15 @@ PMelodiesProcessor::~PMelodiesProcessor()
     state.state.removeListener (this);
 }
 
-EngineParameters PMelodiesProcessor::readEngineParameters() const noexcept
+EngineParameters PMelodiesProcessor::readEngineParameters() noexcept
 {
     auto p = reader.read();
     p.chainOrder = chain::unpack (packedChainOrder.load());
     p.modules.eq.soloBand = eqSoloBand.load();
     p.modules.comp.listen = compressorListen.load();
     p.modules.sat.soloMask = saturationSolo.load();
+    p.modules.sat.modulation = satModulation.readForAudio();
+    p.modules.sat.listenSource = saturationListen.load();
     return p;
 }
 

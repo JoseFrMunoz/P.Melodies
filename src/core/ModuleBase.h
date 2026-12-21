@@ -124,6 +124,13 @@ protected:
     /** The module's own oversampling selector (factor index). */
     virtual int getRequestedOversamplingIndex() const noexcept { return 0; }
 
+    /**
+        For modules built with usesSidechain: whether processCore() needs the sidechain in this
+        block. When it does not, the sidechain is not upsampled (it costs CPU) and processCore()
+        gets nullptr. The upsampling filters start from rest each time it is needed again.
+    */
+    virtual bool wantsSidechain() const noexcept { return true; }
+
     /** Constant extra latency of processCore() (e.g. lookahead), in base-rate samples. */
     virtual int getCoreLatencySamples() const noexcept { return 0; }
 
@@ -188,6 +195,7 @@ private:
     float riseStep = 1.0f;     // the step of the current fade in
     int preRollRemaining = 0;
     bool coreIdle = false;     // isCoreIdle() at the start of the block
+    bool sidechainWanted = false; // wantsSidechain() in the last block
 };
 
 } // namespace pm

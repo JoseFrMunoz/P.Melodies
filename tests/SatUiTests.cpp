@@ -234,6 +234,43 @@ TEST_CASE ("Saturation page: removing a band lets its neighbour take its place",
     }
 }
 
+TEST_CASE ("Saturation page: adding and removing bands carries the modulation along", "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    SatUi ui;
+    auto& c = ui.controller();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    auto& store = ui.processor.getSatModulation();
+    store.edit ([] (Settings& m)
+    {
+        const auto ef = m.addSource (false);
+        m.followers[0].input = bandInput (2);
+        m.connect (ef, Target::forBand (1, BandTarget::drive));
+        m.connect (ef, Target::forBand (2, BandTarget::level));
+        m.connect (ef, Target::forCrossover (1));
+    });
+
+    c.setSelectedBand (1);
+    REQUIRE (c.addBand() == 2);
+    {
+        const auto& m = store.get();
+        CHECK (m.followers[0].input == bandInput (3));
+        CHECK (m.findSlot (0, Target::forBand (1, BandTarget::drive)) >= 0);
+        CHECK (m.findSlot (0, Target::forBand (2, BandTarget::drive)) >= 0); // the new band copies band 2
+        CHECK (m.findSlot (0, Target::forBand (3, BandTarget::level)) >= 0);
+        CHECK (m.findSlot (0, Target::forCrossover (2)) >= 0);
+    }
+
+    c.removeBand (3);
+    {
+        const auto& m = store.get();
+        CHECK (m.followers[0].input == bandInput (2)); // heard the removed band: now its heir
+        CHECK (m.findSlot (0, Target::forBand (3, BandTarget::level)) < 0);
+        CHECK (m.findSlot (0, Target::forCrossover (2)) < 0);
+        CHECK (m.findSlot (0, Target::forBand (2, BandTarget::drive)) >= 0);
+    }
+}
+
 TEST_CASE ("Saturation page: crossovers drag, stay 1/3 octave apart and can be typed", "[ui][sat][phase3]")
 {
     SatUi ui;

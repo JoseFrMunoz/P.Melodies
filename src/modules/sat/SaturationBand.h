@@ -6,7 +6,9 @@
 
 #include "dsp/eq/SvfCascade.h"
 #include "dsp/sat/StyleShaper.h"
+#include "modules/sat/SatModulation.h"
 #include "modules/sat/SatParameters.h"
+#include "modules/sat/ToneTables.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -33,6 +35,13 @@ namespace pm::sat
     - A style change crossfades the old and new shapers over 20 ms. Bypass fades over 20 ms.
     - While its settings are neutral and nothing glides, the band is skipped: the output is the
       input, exactly, and its state is cleared.
+    - Modulation (§12, «Saturación: modulación»; docs/dsp/saturacion.md, §13): the module gives,
+      before each process() call, an offset for each knob in its 0–1 scale, reached linearly
+      over that call. It is added after the knob's 20 ms glide, so a fast envelope stays fast,
+      and the result is kept inside the knob's range. The drive moves like the Dynamics (every
+      few samples, added to it, 0–24 dB); its level compensation and the style colour follow the
+      knob, as with the Dynamics (answer 1). A modulated tone knob takes its filters from the
+      precomputed tables. Without modulation every computation is the same as before.
 */
 class SaturationBand
 {
@@ -71,10 +80,30 @@ public:
     void process (float* const* channels, int numChannels, int numSamples) noexcept;
 
     /** True while the output is exactly the input: neutral settings, nothing gliding. */
-    bool isNeutral() const noexcept { return target.isNeutral() && isSettled(); }
+    bool isNeutral() const noexcept { return target.isNeutral() && isSettled() && ! modulated; }
 
     /** Drive the band is at right now, including the dynamics (dB), for the display. */
     float getEffectiveDriveDb() const noexcept { return effectiveDriveDb; }
+
+    /** Tone filters for modulated tone knobs, at this band's rate (base rate × 2^factorIndex). */
+    void setToneTables (const ToneTables* tables, int factorIndex) noexcept;
+
+    /**
+        Modulation for the next process() call: which knobs are modulated, and their offsets (in
+        the knob's 0–1 scale) at the end of the call, reached linearly over numSamples. A knob
+        that stops being modulated glides back to its offset 0 the same way.
+    */
+    void setModulation (const std::array<bool, mod::numBandTargets>& modulatedKnobs,
+                        const std::array<float, mod::numBandTargets>& endOffsets, int numSamples) noexcept;
+
+    /** True while some knob is modulated or returning from a modulation. */
+    bool isModulated() const noexcept { return modulated; }
+
+    /** Width of each knob's range in its own unit (dB, 0–1, or natural log of Hz for Frec. FB). */
+    static float knobSpan (mod::BandTarget target) noexcept;
+
+    /** Tone filter types: low shelf, bell, high shelf, bell. */
+    static dsp::eq::FilterType toneType (int index) noexcept;
 
 private:
     using LinearSmoother = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>;
@@ -84,12 +113,16 @@ private:
         dsp::eq::SvfCascade cascade;
         float appliedDb = 0.0f;
         bool active = false;
+        bool fromTable = false; // designed from the tables (modulated): redesign exactly when it stops
     };
 
     bool isSettled() const noexcept;
     void clearState() noexcept;
     void updateBlockRate (int rampSamples) noexcept;
     void updateFeedbackFilter() noexcept;
+    void updateFeedbackFilter (float logHz) noexcept;
+    bool isTargetModulated (mod::BandTarget t) const noexcept { return targetModulated[(size_t) t]; }
+    float offset (mod::BandTarget t) const noexcept { return modOffset[(size_t) t]; }
     float compensation (int shaper, float driveDb) const noexcept;
 
     double sampleRate = 44100.0;
@@ -128,6 +161,18 @@ private:
 
     int samplesToUpdate = 0;
     bool skipping = true; // neutral and cleared: process() leaves the signal alone
+
+    // Modulation (knob 0–1 scale): the offset now and its step per sample.
+    std::array<float, mod::numBandTargets> modOffset {};
+    std::array<float, mod::numBandTargets> modStep {};
+    std::array<float, mod::numBandTargets> modEnd {};
+    std::array<bool, mod::numBandTargets> targetModulated {}; // modulated, or returning to 0
+    std::array<bool, mod::numBandTargets> modActive {};       // a slot reaches it
+    int modRemaining = 0;
+    bool modulated = false;
+    bool feedbackFromModulation = false; // the feedback filter was last set with a modulation
+    const ToneTables* toneTables = nullptr;
+    int toneFactorIndex = 0;
 };
 
 } // namespace pm::sat

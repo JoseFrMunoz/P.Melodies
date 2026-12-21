@@ -10,6 +10,7 @@
 #include "dsp/LoudnessMatcher.h"
 #include "dsp/comp/CompressorMeter.h"
 #include "modules/PlaceholderModules.h"
+#include "modules/sat/SatModulationMonitor.h"
 
 #include <array>
 #include <atomic>
@@ -91,6 +92,9 @@ public:
     /** The compressor's level graph and gain reduction (read by the interface). */
     dsp::comp::CompressorMeter& getCompressorMeter() noexcept { return compressorMeter; }
 
+    /** What the saturation's modulation does right now (read by the interface). */
+    sat::mod::Monitor& getSaturationModulation() noexcept { return saturationModulation; }
+
     /** Size of the internal processing blocks for a given host block size. */
     static int internalBlockSizeFor (int hostBlockSize) noexcept;
 
@@ -116,6 +120,7 @@ private:
     dsp::AnalyzerTap eqAnalyzer;
     dsp::AnalyzerTap saturationAnalyzer;
     dsp::comp::CompressorMeter compressorMeter;
+    sat::mod::Monitor saturationModulation;
     dsp::LoudnessMatcher loudness;
     dsp::LevelMeter inputLevel, outputLevel;
     dsp::MeterReadout inputMeter, outputMeter;

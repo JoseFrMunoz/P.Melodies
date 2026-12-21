@@ -6,6 +6,7 @@
 
 #include "dsp/sat/Crossover.h"
 #include "dsp/sat/SaturationStyles.h"
+#include "modules/sat/SatModulation.h"
 
 #include <algorithm>
 #include <array>
@@ -73,6 +74,8 @@ struct Parameters
     std::array<BandParameters, maxBands> bands {};
     int oversamplingIndex = 0;   // 0 = Off, 1 = 2x, 2 = 4x, 3 = 8x
     std::uint32_t soloMask = 0;  // bands heard in solo (bit b = band b); interface state, not saved
+    mod::Settings modulation;    // sources and slots: saved in the state, not parameters (§12)
+    int listenSource = -1;       // source whose input is heard ("Escuchar"); interface state, not saved
 
     bool isSoloActive() const noexcept { return (soloMask & ((1u << (unsigned) numBands) - 1u)) != 0; }
     bool isSoloed (int band) const noexcept { return (soloMask >> (unsigned) band) & 1u; }

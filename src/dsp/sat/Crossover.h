@@ -82,10 +82,28 @@ public:
     int getNumBands() const noexcept { return numBands; }
     int getSlopeIndex (int crossover) const noexcept { return slopes[(std::size_t) crossover]; }
 
-    /** Frequency a crossover is at right now (mid-glide). */
+    /** Frequency a crossover is at right now (mid-glide), before any modulation. */
     double getCurrentFrequency (int crossover) const noexcept;
 
+    /** Frequency a crossover really uses right now: mid-glide and modulated. */
+    double getAppliedFrequency (int crossover) const noexcept;
+
     bool isGliding() const noexcept { return glideRemaining > 0; }
+
+    /**
+        Modulation of the crossovers (§12, «Saturación: modulación»): octaves added to each one,
+        reached linearly over rampSamples. A modulated crossover stops 1/3 octave from its
+        neighbours and from the ends of the range (lowest, highest), without pushing them (answer 3):
+        the room of each one is set by the one below as it ends up and by the knob of the one
+        above, so they can never cross. Without modulation nothing changes.
+    */
+    void setModulation (const std::array<double, maxCrossovers>& octaves, int rampSamples) noexcept;
+
+    /** Range a modulated crossover stays in (Hz): the module's limits for the knobs. */
+    void setModulationRange (double lowestHz, double highestHz) noexcept;
+
+    /** True while some crossover is modulated or returning from a modulation. */
+    bool isModulated() const noexcept { return modulationActive; }
 
 private:
     struct Section
@@ -118,6 +136,7 @@ private:
 
     void updateCoefficients() noexcept;
     void advanceGlide (int numSamples) noexcept;
+    void advanceModulation (int numSamples) noexcept;
     void split (int crossover, State* s, double x, double& low, double& high) const noexcept;
     double allpass (int crossover, State* s, double x) const noexcept;
 
@@ -131,6 +150,15 @@ private:
     int glideRemaining = 0;
     int glideLength = 1;
     int samplesToUpdate = 0;
+
+    // Modulation, in natural-log units of frequency.
+    std::array<double, maxCrossovers> modulation {};
+    std::array<double, maxCrossovers> modulationTarget {};
+    std::array<double, maxCrossovers> modulationStep {};
+    std::array<double, maxCrossovers> applied {}; // log frequency in use
+    int modulationRemaining = 0;
+    bool modulationActive = false;
+    double lowestLog = 0.0, highestLog = 0.0;
 
     std::array<Coefficients, maxCrossovers> coefficients {};
     std::array<ChannelState, maxChannels> channels {};

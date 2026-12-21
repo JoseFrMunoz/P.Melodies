@@ -33,6 +33,11 @@ AudioEngine::AudioEngine (const ModuleChain::Factory& factory) : chain (factory)
                              if (auto* compressor = dynamic_cast<comp::CompressorModule*> (&module))
                                  compressor->setMeter (&compressorMeter);
                          });
+    chain.forEachModule (ModuleId::saturation, [this] (ModuleBase& module)
+                         {
+                             if (auto* saturation = dynamic_cast<sat::SaturationModule*> (&module))
+                                 saturation->setMonitor (&saturationModulation);
+                         });
 }
 
 int AudioEngine::internalBlockSizeFor (int hostBlockSize) noexcept

@@ -247,7 +247,7 @@ TEST_CASE ("Saturation module: aliasing with oversampling stays below the thresh
 {
     // A tone on an exact bin (≈ 4.3 kHz at 48 kHz, −6 dBFS), driven hard. Without oversampling the
     // harmonics above Nyquist fold back; with the module's 8x they are filtered before the
-    // decimation. Thresholds measured with margin (docs/dsp/saturacion.md, §7).
+    // decimation. Thresholds measured with margin (docs/dsp/saturacion.md, §9).
     constexpr double fs = 48000.0;
     constexpr int fftSize = 1 << 15;
     constexpr int bin = 2931; // odd: no alias lands on a harmonic bin
