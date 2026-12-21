@@ -70,6 +70,14 @@ public:
     std::function<void (int source)> onSourceClicked;
     std::function<void()> onAddClicked;
 
+    /** Dragging a chip (from its dot or anywhere on it) to a knob to connect it (design 08-04). Positions in the row. */
+    std::function<void (int source)> onConnectStarted;
+    std::function<void (int source, juce::Point<float> position)> onConnectMoved;
+    std::function<void (int source, juce::Point<float> position)> onConnectEnded;
+
+    /** Centre of a source's dot, in the row (where the connection line starts). */
+    juce::Point<float> getDotPosition (int source) const;
+
     // For the page and the tests.
     PillButton& getAddButton() noexcept { return addButton; }
     int getNumChips() const noexcept { return (int) chips.size(); }

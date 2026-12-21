@@ -191,8 +191,41 @@ public:
         }
     }
 
+    void mouseMove (const juce::MouseEvent& e) override
+    {
+        setMouseCursor (e.position.x < 28.0f ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::PointingHandCursor);
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        connecting = false;
+        pressPosition = e.position;
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            return;
+        const auto inRow = e.getEventRelativeTo (&row).position;
+        if (! connecting && e.position.getDistanceFrom (pressPosition) > 4.0f)
+        {
+            connecting = true;
+            if (row.onConnectStarted)
+                row.onConnectStarted (source);
+        }
+        if (connecting && row.onConnectMoved)
+            row.onConnectMoved (source, inRow);
+    }
+
     void mouseUp (const juce::MouseEvent& e) override
     {
+        if (connecting)
+        {
+            connecting = false;
+            if (row.onConnectEnded)
+                row.onConnectEnded (source, e.getEventRelativeTo (&row).position);
+            return;
+        }
         if (! getLocalBounds().contains (e.getPosition()))
             return;
         if (e.mods.isPopupMenu())
@@ -227,6 +260,8 @@ public:
 private:
     ModulationRow& row;
     const int source;
+    bool connecting = false;
+    juce::Point<float> pressPosition;
 };
 
 //==============================================================================
@@ -259,6 +294,13 @@ juce::Component* ModulationRow::findChip (int source) const
         if (chip->getSource() == source)
             return chip.get();
     return nullptr;
+}
+
+juce::Point<float> ModulationRow::getDotPosition (int source) const
+{
+    if (const auto* chip = findChip (source))
+        return { (float) chip->getX() + 14.0f, (float) chip->getBounds().getCentreY() };
+    return {};
 }
 
 void ModulationRow::setSelectedSource (int source)

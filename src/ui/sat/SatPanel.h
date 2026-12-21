@@ -11,6 +11,7 @@
 #include "ui/sat/SatController.h"
 #include "ui/sat/ModulationRow.h"
 #include "ui/sat/SatDisplay.h"
+#include "ui/sat/SlotPanel.h"
 #include "ui/sat/SourceEditor.h"
 #include "ui/sat/StyleMenu.h"
 
@@ -81,6 +82,35 @@ public:
     void closeSourceEditor();
     SourceEditor* getSourceEditor() noexcept { return sourceEditor.get(); }
 
+    /** Where a source can be dropped to connect it (design 08-04), in the page. */
+    struct ConnectTarget
+    {
+        sat::mod::Target target;
+        juce::Rectangle<float> area; // knob dial, crossover button or band column
+        enum class Shape { round, button, band } shape;
+    };
+    std::vector<ConnectTarget> getConnectTargets() const;
+    std::optional<ConnectTarget> connectTargetAt (juce::Point<float> position) const;
+
+    /** Connecting by dragging a chip: the page dims and the targets light up. Positions in the page. */
+    void beginConnect (int source);
+    void moveConnect (juce::Point<float> position);
+    /** Drops it: connects the source to the target under the pointer, if any, and opens its connections. */
+    bool endConnect (juce::Point<float> position);
+    bool isConnecting() const noexcept { return connectLayer != nullptr; }
+
+    /** The connections of a destination (design 08-05), near `anchor` (page). */
+    void openSlotPanel (const sat::mod::Target& target);
+    void closeSlotPanel();
+    SlotPanel* getSlotPanel() noexcept;
+
+    /** Right click on a knob or a crossover (design 08-06). */
+    juce::PopupMenu buildTargetMenu (const sat::mod::Target& target) const;
+    void handleTargetMenuResult (const sat::mod::Target& target, int result);
+
+    /** Where a destination is on the page (its knob or crossover button), or empty. */
+    juce::Rectangle<int> anchorOf (const sat::mod::Target& target) const;
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -91,6 +121,11 @@ private:
     class StyleButton;
     class MenuLayer;
     class AddMenuLayer;
+    class ConnectLayer;
+    class SlotLayer;
+
+    void showTargetMenu (const sat::mod::Target& target, juce::Component& anchor);
+    void refreshModulationViews();
 
     void rebuildBandControls();
     float read (const char* parameterId) const;
@@ -109,6 +144,8 @@ private:
     ModulationRow modulationRow;
     std::unique_ptr<AddMenuLayer> addMenuLayer;
     std::unique_ptr<SourceEditor> sourceEditor;
+    std::unique_ptr<ConnectLayer> connectLayer;
+    std::unique_ptr<SlotLayer> slotLayer;
 
     int shownBand = -1;
     juce::String shownSubtitle;

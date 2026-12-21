@@ -314,6 +314,30 @@ void SatDisplay::paint (juce::Graphics& g)
             if (isSelected)
                 g.fillEllipse (juce::Rectangle<float> (handleRadius * 2.0f, handleRadius * 2.0f).withCentre (levelHandle (b)));
 
+            // Modulated level: where it is taken now, in the source's colour.
+            if (modulation.levelConnected[(size_t) b])
+            {
+                const auto colour = modulation.levelColour[(size_t) b].withMultipliedAlpha (dim);
+                const auto cx = area.getCentreX();
+                if (modulation.levelNowDb[(size_t) b] > -100.0f)
+                {
+                    const auto y2 = yForLevel (modulation.levelNowDb[(size_t) b]);
+                    g.setColour (colour.withMultipliedAlpha (0.95f));
+                    g.drawLine (area.getX() + inset, y2, area.getRight() - inset, y2, 2.0f);
+                    if (std::abs (y2 - y) > 3.0f)
+                    {
+                        const float dashes[] = { 2.0f, 2.0f };
+                        g.drawDashedLine ({ cx, y, cx, y2 }, dashes, 2, 1.5f);
+                    }
+                    g.fillEllipse (juce::Rectangle<float> (7.2f, 7.2f).withCentre ({ cx, y2 }));
+                }
+                else
+                {
+                    g.setColour (colour);
+                    g.fillEllipse (juce::Rectangle<float> (5.4f, 5.4f).withCentre ({ area.getRight() - inset + 6.0f, y }));
+                }
+            }
+
             // Name, style and drive (the band with the mini panel shows them there).
             auto label = area.reduced (12.0f, 0.0f).withTrimmedTop (9.0f);
             if (b != popupShown && label.getWidth() > 10.0f)
@@ -348,6 +372,30 @@ void SatDisplay::paint (juce::Graphics& g)
             g.setColour (hot ? copper.brighter (0.3f) : copper);
             g.drawRoundedRectangle (button.reduced (0.5f), 4.0f, 1.0f);
             drawSlopeIcon (g, button.reduced (6.0f, 5.0f), controller.getSlopeIndex (j), hot ? c.textBright : c.textSecondary);
+
+            // Modulated: the range it moves in, where it is now and its dot.
+            if (modulation.crossoverConnected[(size_t) j])
+            {
+                const auto colour = modulation.crossoverColour[(size_t) j];
+                const auto x0 = xForFrequency (modulation.crossoverLowHz[(size_t) j]);
+                const auto x1 = xForFrequency (modulation.crossoverHighHz[(size_t) j]);
+                const auto bottom = button.getY() - 6.0f;
+                if (x1 - x0 > 1.0f)
+                {
+                    g.setColour (colour.withAlpha (0.10f));
+                    g.fillRect (juce::Rectangle<float> (x0, 22.0f, x1 - x0, bottom - 22.0f));
+                    g.setColour (colour.withAlpha (0.8f));
+                    g.drawLine (x0, bottom, x1, bottom, 2.0f);
+                }
+                if (modulation.crossoverNowHz[(size_t) j] > 0.0)
+                {
+                    const auto xn = xForFrequency (modulation.crossoverNowHz[(size_t) j]);
+                    g.setColour (colour.withAlpha (0.9f));
+                    g.drawLine (xn, 22.0f, xn, bottom, 1.5f);
+                }
+                g.setColour (colour);
+                g.fillEllipse (crossoverModulationDot (j));
+            }
 
             if (typedCrossover == j && crossoverEditor != nullptr)
                 continue;
@@ -414,10 +462,47 @@ juce::String SatDisplay::getTooltip()
     return {};
 }
 
+void SatDisplay::setModulation (const Modulation& newModulation)
+{
+    if (newModulation == modulation)
+        return;
+    modulation = newModulation;
+    repaint();
+}
+
+juce::Rectangle<float> SatDisplay::crossoverModulationDot (int crossover) const
+{
+    const auto x = xForFrequency (controller.getCrossovers()[(size_t) crossover]);
+    // Left of the line: the band on the right starts its name just after it.
+    return juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ x - 9.0f, 9.0f });
+}
+
 void SatDisplay::mouseDown (const juce::MouseEvent& e)
 {
     if (crossoverEditor != nullptr)
         finishTypingCrossover();
+
+    // Modulation of a crossover: its dot opens its connections, a right click offers to connect.
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+        if (modulation.crossoverConnected[(size_t) j] && onCrossoverModulationClicked != nullptr
+            && crossoverModulationDot (j).expanded (4.0f).contains (e.position))
+        {
+            drag = Drag::none;
+            onCrossoverModulationClicked (j);
+            return;
+        }
+    if (e.mods.isPopupMenu() && onCrossoverPopupMenu != nullptr)
+    {
+        const auto slope = slopeButtonAt (e.position);
+        const auto crossover = slope >= 0 ? slope : crossoverAt (e.position);
+        if (crossover >= 0)
+        {
+            drag = Drag::none;
+            pressedSlope = -1;
+            onCrossoverPopupMenu (crossover);
+            return;
+        }
+    }
 
     drag = Drag::none;
     dragTarget = -1;

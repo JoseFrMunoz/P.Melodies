@@ -11,6 +11,8 @@
 #include "PluginEditor.h"
 #include "ui/sat/SatBandPopup.h"
 #include "ui/sat/SatPanel.h"
+#include "ui/sat/ModulationTargets.h"
+#include "ui/theme/LookAndFeel.h"
 #include "core/SatModulationStore.h"
 
 #include <catch2/catch_approx.hpp>
@@ -1165,4 +1167,348 @@ TEST_CASE ("Saturation modulation: every control of the row, the menu and the ed
     page.openSourceEditor (sat::mod::generatorSource (0));
     checkAll();
     CHECK (checked > 40);
+}
+
+//==============================================================================
+// Modulation, part 2: connecting, the connections of a knob, rings and the display.
+
+namespace
+{
+/** Settings of the saturation's modulation now. */
+const sat::mod::Settings& modulation (SatUi& ui) { return ui.processor.getSatModulation().get(); }
+
+juce::Point<float> dialOf (ui::SatPanel& page, SatField field)
+{
+    auto* knob = page.getKnob (field);
+    return knob->getDialCentre() + knob->getPosition().toFloat();
+}
+
+/** Hits and quiet, so followers and generators move. */
+juce::AudioBuffer<float> hits (int samples)
+{
+    auto buffer = makeNoise (2, samples, 0.02f);
+    for (int i = 0; i < samples; i += 4800)
+        for (int k = 0; k < 1200 && i + k < samples; ++k)
+            for (int ch = 0; ch < 2; ++ch)
+                buffer.setSample (ch, i + k, buffer.getSample (ch, i + k) * 30.0f);
+    return buffer;
+}
+
+std::vector<juce::String> menuTexts (const juce::PopupMenu& menu)
+{
+    std::vector<juce::String> texts;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        texts.push_back (it.getItem().text);
+    return texts;
+}
+
+bool menuItemTicked (const juce::PopupMenu& menu, int id)
+{
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        if (it.getItem().itemID == id)
+            return it.getItem().isTicked;
+    return false;
+}
+} // namespace
+
+TEST_CASE ("Saturation modulation: dragging a chip to a knob connects it and shows its connections", "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& row = page.getModulationRow();
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    ui.controller().setSelectedBand (1);
+    page.refresh();
+    const auto source = page.addSource (false);
+    page.closeSourceEditor();
+
+    // Every band knob of the shown band, every crossover and every band column can take it.
+    const auto targets = page.getConnectTargets();
+    CHECK (targets.size() == 10 + 2 + 3);
+    for (const auto field : { SatField::drive, SatField::mix, SatField::level, SatField::low, SatField::presence })
+    {
+        const auto t = page.connectTargetAt (dialOf (page, field) + juce::Point<float> (6.0f, 8.0f)); // near is enough
+        REQUIRE (t.has_value());
+        CHECK (t->target == Target::forBand (1, *ui::modtarget::bandTargetOf (field)));
+    }
+    const auto crossoverButton = page.getDisplay().slopeButton (1).getCentre() + page.getDisplay().getPosition().toFloat();
+    REQUIRE (page.connectTargetAt (crossoverButton).has_value());
+    CHECK (page.connectTargetAt (crossoverButton)->target == Target::forCrossover (1));
+    const auto inBand0 = page.getDisplay().bandArea (0).getCentre() + page.getDisplay().getPosition().toFloat();
+    REQUIRE (page.connectTargetAt (inBand0).has_value());
+    CHECK (page.connectTargetAt (inBand0)->target == Target::forBand (0, BandTarget::drive));
+    CHECK_FALSE (page.connectTargetAt ({ 4.0f, 4.0f }).has_value());
+
+    // A real drag from the chip's dot to Mix.
+    auto& chip = *row.findChip (source);
+    const auto chipInPage = (chip.getPosition() + row.getPosition()).toFloat();
+    const auto from = juce::Point<float> (14.0f, (float) chip.getHeight() * 0.5f);
+    const auto to = dialOf (page, SatField::mix) - chipInPage;
+    chip.mouseDown (mouseEvent (chip, from));
+    chip.mouseDrag (mouseEvent (chip, from + juce::Point<float> (10.0f, -10.0f)));
+    CHECK (page.isConnecting());
+    chip.mouseDrag (mouseEvent (chip, to));
+    chip.mouseUp (mouseEvent (chip, to));
+    CHECK_FALSE (page.isConnecting());
+    const auto slot = modulation (ui).findSlot (source, Target::forBand (1, BandTarget::mix));
+    REQUIRE (slot >= 0);
+    CHECK (modulation (ui).slots[(size_t) slot].amount == 0.5f); // default amount (internal decision)
+    CHECK (page.getSourceEditor() == nullptr);                    // a drag is not a click on the chip
+    // Its connections open, next to the knob, inside the page.
+    REQUIRE (page.getSlotPanel() != nullptr);
+    CHECK (page.getSlotPanel()->getTarget() == Target::forBand (1, BandTarget::mix));
+    CHECK (page.getLocalBounds().contains (page.getSlotPanel()->getBounds()));
+    CHECK_FALSE (page.getSlotPanel()->getBounds().intersects (page.anchorOf (Target::forBand (1, BandTarget::mix))));
+    page.closeSlotPanel();
+
+    // Dropped nowhere: nothing changes. Dropped on a crossover or a band column: connected there.
+    page.beginConnect (source);
+    CHECK_FALSE (page.endConnect ({ 4.0f, 4.0f }));
+    page.beginConnect (source);
+    CHECK (page.endConnect (crossoverButton));
+    CHECK (modulation (ui).findSlot (source, Target::forCrossover (1)) >= 0);
+    page.beginConnect (source);
+    CHECK (page.endConnect (inBand0));
+    CHECK (modulation (ui).findSlot (source, Target::forBand (0, BandTarget::drive)) >= 0);
+
+    // The open editor hides during the drag (it covers the display) and comes back.
+    page.openSourceEditor (source);
+    page.beginConnect (source);
+    CHECK_FALSE (page.getSourceEditor()->isVisible());
+    page.endConnect ({ 4.0f, 4.0f });
+    CHECK (page.getSourceEditor()->isVisible());
+}
+
+TEST_CASE ("Saturation modulation: right click on a knob or a crossover connects, adds and removes", "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    namespace mt = ui::modtarget;
+    SatUi ui;
+    auto& page = *ui.page;
+    setParameter (ui.processor, param::id::satBands, 1.0f); // 2 bands
+    page.refresh();
+    const auto follower = page.addSource (false);
+    page.closeSourceEditor();
+    const auto drive = Target::forBand (0, BandTarget::drive);
+
+    // The knob has a right click (it does not move the knob).
+    auto* knob = page.getKnob (SatField::drive);
+    REQUIRE (knob->onPopupMenu != nullptr);
+    auto knobAsked = false;
+    knob->onPopupMenu = [&] (const juce::MouseEvent&) { knobAsked = true; }; // the real menu needs a screen
+    const auto before = ui.band (0, SatField::drive);
+    juce::ModifierKeys right (juce::ModifierKeys::rightButtonModifier);
+    knob->mouseDown (mouseEvent (*knob, knob->getDialCentre(), right));
+    knob->mouseDrag (mouseEvent (*knob, knob->getDialCentre() - juce::Point<float> (0.0f, 30.0f), right));
+    knob->mouseUp (mouseEvent (*knob, knob->getDialCentre() - juce::Point<float> (0.0f, 30.0f), right));
+    CHECK (ui.band (0, SatField::drive) == before);
+    CHECK (knobAsked);
+
+    auto menu = page.buildTargetMenu (drive);
+    const auto texts = menuTexts (menu);
+    CHECK (texts.front() == "MODULAR DRIVE CON");
+    CHECK (std::find (texts.begin(), texts.end(), "Seguidor 1") != texts.end());
+    CHECK (std::find (texts.begin(), texts.end(), "Nuevo seguidor") != texts.end());
+    CHECK (std::find (texts.begin(), texts.end(), "Nuevo generador") != texts.end());
+    CHECK_FALSE (menuItemTicked (menu, mt::menuSourceBase + follower));
+
+    // A source: connect; again: disconnect.
+    page.handleTargetMenuResult (drive, mt::menuSourceBase + follower);
+    CHECK (modulation (ui).findSlot (follower, drive) >= 0);
+    CHECK (menuItemTicked (page.buildTargetMenu (drive), mt::menuSourceBase + follower));
+    page.handleTargetMenuResult (drive, mt::menuSourceBase + follower);
+    CHECK (modulation (ui).findSlot (follower, drive) < 0);
+
+    // New generator: added and connected at once.
+    page.handleTargetMenuResult (drive, mt::menuNewGenerator);
+    CHECK (modulation (ui).generators[0].exists);
+    CHECK (modulation (ui).findSlot (generatorSource (0), drive) >= 0);
+    page.handleTargetMenuResult (drive, mt::menuSourceBase + follower);
+    const auto removeAll = menuTexts (page.buildTargetMenu (drive)).back();
+    CHECK (removeAll == "Quitar modulaciones (2)");
+    page.handleTargetMenuResult (drive, mt::menuRemoveAll);
+    CHECK (mt::slotsReaching (modulation (ui), drive).empty());
+    CHECK (modulation (ui).sourceExists (follower)); // the sources stay
+
+    // A crossover: a right click on its line asks for its menu and does not move it.
+    auto& display = page.getDisplay();
+    int asked = -1;
+    display.onCrossoverPopupMenu = [&] (int crossover) { asked = crossover; };
+    const auto hz = ui.value (param::satCrossoverId (1));
+    const auto line = juce::Point<float> (display.xForFrequency (hz), 30.0f);
+    display.mouseDown (mouseEvent (display, line, right));
+    display.mouseDrag (mouseEvent (display, line + juce::Point<float> (40.0f, 0.0f), right));
+    display.mouseUp (mouseEvent (display, line + juce::Point<float> (40.0f, 0.0f), right));
+    CHECK (asked == 0);
+    CHECK (ui.value (param::satCrossoverId (1)) == Catch::Approx (hz));
+    CHECK (menuTexts (page.buildTargetMenu (Target::forCrossover (0))).front() == "MODULAR CROSSOVER 1 CON");
+
+    // Full: no more followers to add from here.
+    for (int i = 0; i < 3; ++i)
+        page.handleTargetMenuResult (drive, mt::menuNewFollower);
+    for (juce::PopupMenu::MenuItemIterator it (page.buildTargetMenu (drive)); it.next();)
+        if (it.getItem().itemID == mt::menuNewFollower)
+            CHECK_FALSE (it.getItem().isEnabled);
+}
+
+TEST_CASE ("Saturation modulation: the connections of a knob: sign, amount, on/off, remove and the amount's modulation",
+           "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& store = ui.processor.getSatModulation();
+    const auto a = page.addSource (false);
+    const auto b = page.addSource (false);
+    page.closeSourceEditor();
+    const auto drive = Target::forBand (0, BandTarget::drive);
+    auto slot = -1;
+    store.edit ([&] (Settings& m) { slot = m.connect (a, drive); });
+    page.refresh();
+
+    // The knob shows a follower's dot; a click on it opens the connections.
+    auto* knob = page.getKnob (SatField::drive);
+    REQUIRE (knob->getModulation().connected);
+    clickAt (*knob, knob->getModulationDotsArea().getCentre());
+    auto* panel = page.getSlotPanel();
+    REQUIRE (panel != nullptr);
+    CHECK (panel->getTarget() == drive);
+    REQUIRE (panel->getNumRows() == 1);
+    auto row = panel->getRow (0);
+    CHECK (row.slot == slot);
+    CHECK_FALSE (row.meta);
+
+    click (*row.sign);
+    CHECK (store.get().slots[(size_t) slot].inverted);
+    click (*row.sign);
+    CHECK_FALSE (store.get().slots[(size_t) slot].inverted);
+
+    auto& bar = *row.amount;
+    drag (bar, { 10.0f, 8.0f }, { (float) bar.getWidth() - 4.0f - 0.2f * ((float) bar.getWidth() - 8.0f), 8.0f });
+    CHECK (store.get().slots[(size_t) slot].amount == Catch::Approx (0.8f).margin (0.02f));
+    bar.mouseDoubleClick (mouseEvent (bar, { 10.0f, 8.0f }));
+    CHECK (store.get().slots[(size_t) slot].amount == Catch::Approx (0.5f));
+
+    click (*row.power);
+    CHECK_FALSE (store.get().slots[(size_t) slot].enabled);
+    CHECK_FALSE (store.get().isSlotActive (slot));
+    click (*row.power);
+    CHECK (store.get().slots[(size_t) slot].enabled);
+
+    // ⋯: Seguidor 2 modulates the amount of Seguidor 1 (one level, §12 answer 5).
+    const auto metaId = 1000 + 16 * slot + b;
+    {
+        auto more = panel->buildMoreMenu();
+        bool found = false;
+        for (juce::PopupMenu::MenuItemIterator it (more, true); it.next();)
+            found = found || it.getItem().itemID == metaId;
+        CHECK (found);
+    }
+    panel->handleMoreMenuResult (metaId);
+    const auto meta = store.get().findSlot (b, Target::forSlot (slot));
+    REQUIRE (meta >= 0);
+    page.refresh();
+    panel = page.getSlotPanel();
+    REQUIRE (panel->getNumRows() == 2);
+    CHECK (panel->getRow (1).meta);
+    CHECK (panel->getRow (1).slot == meta);
+    CHECK (panel->getFooter() == "Seguidor 2 modula la cantidad de Seguidor 1");
+    // A meta row offers no further level.
+    {
+        auto more = panel->buildMoreMenu();
+        for (juce::PopupMenu::MenuItemIterator it (more, true); it.next();)
+            CHECK (it.getItem().itemID < 1000 + 16 * meta);
+    }
+
+    // × on the first row removes it and the one that modulated it; the panel goes when nothing is left.
+    click (*panel->getRow (0).remove);
+    CHECK_FALSE (store.get().slots[(size_t) slot].exists);
+    CHECK_FALSE (store.get().slots[(size_t) meta].exists);
+    page.refresh();
+    CHECK (page.getSlotPanel() == nullptr);
+    CHECK_FALSE (knob->getModulation().connected);
+
+    // Every control of the panel has a help tooltip.
+    store.edit ([&] (Settings& m) { m.connect (a, drive); });
+    page.refresh();
+    page.openSlotPanel (drive);
+    panel = page.getSlotPanel();
+    REQUIRE (panel != nullptr);
+    row = panel->getRow (0);
+    for (juce::Component* c : { (juce::Component*) row.sign, row.amount, (juce::Component*) row.power, (juce::Component*) row.remove,
+                                (juce::Component*) &panel->getMoreButton() })
+    {
+        auto* client = dynamic_cast<juce::TooltipClient*> (c);
+        INFO (c->getTitle());
+        REQUIRE (client != nullptr);
+        CHECK (client->getTooltip().isNotEmpty());
+    }
+}
+
+TEST_CASE ("Saturation modulation: modulated knobs show a ring and dots; the display shows crossovers and levels moving",
+           "[ui][sat][mod][phase3]")
+{
+    using namespace sat::mod;
+    SatUi ui;
+    auto& page = *ui.page;
+    auto& store = ui.processor.getSatModulation();
+    setParameter (ui.processor, param::id::satBands, 1.0f); // 2 bands
+    page.refresh();
+    const auto follower = page.addSource (false);
+    const auto generator = page.addSource (true);
+    page.closeSourceEditor();
+    const auto& theme = ui::themeOf (page);
+
+    store.edit ([&] (Settings& m)
+    {
+        m.connect (follower, Target::forBand (0, BandTarget::drive));
+        m.connect (generator, Target::forBand (0, BandTarget::drive));
+        m.slots[(size_t) m.connect (generator, Target::forBand (0, BandTarget::level))].inverted = true;
+        m.connect (follower, Target::forCrossover (0));
+    });
+    page.refresh();
+
+    auto* drive = page.getKnob (SatField::drive);
+    CHECK (drive->getModulation().connected);
+    CHECK (drive->getModulation().numDots == 2);
+    CHECK (drive->getModulation().dots[0] == theme.colours.modFollower);
+    CHECK (drive->getModulation().dots[1] == theme.colours.modGenerator);
+    CHECK (drive->getModulation().ring == theme.colours.modFollower);
+    CHECK_FALSE (page.getKnob (SatField::mix)->getModulation().connected);
+    // The dots stay inside the knob.
+    CHECK (drive->getLocalBounds().toFloat().contains (drive->getModulationDotsArea()));
+
+    // The audio runs: the knob's ring and the display show where the modulation takes them.
+    runProcessor (ui.processor, hits (48000), blockSizes (48000 - 2400, 512));
+    page.refresh();
+    const auto now = drive->getModulation().now;
+    CHECK (now >= 0.0f);
+    CHECK (now <= 1.0f);
+
+    const auto& view = page.getDisplay().getModulation();
+    REQUIRE (view.crossoverConnected[0]);
+    CHECK_FALSE (view.crossoverConnected[1]);
+    const auto hz = ui.value (param::satCrossoverId (1));
+    CHECK (view.crossoverLowHz[0] == Catch::Approx (hz).epsilon (0.001));      // a follower only adds
+    CHECK (view.crossoverHighHz[0] > hz * 2.0);                               // 50 % of 10 octaves
+    CHECK (view.crossoverNowHz[0] >= view.crossoverLowHz[0] * 0.999);
+    CHECK (view.crossoverNowHz[0] <= view.crossoverHighHz[0] * 1.001);
+    REQUIRE (view.levelConnected[0]);
+    CHECK_FALSE (view.levelConnected[1]);
+    CHECK (view.levelNowDb[0] <= ui.band (0, SatField::level) + 0.01f); // inverted: it can only go down
+    CHECK (view.levelColour[0] == theme.colours.modGenerator);
+
+    // The knobs follow the shown band.
+    ui.controller().setSelectedBand (1);
+    page.refresh();
+    CHECK_FALSE (page.getKnob (SatField::drive)->getModulation().connected);
+    ui.controller().setSelectedBand (0);
+    page.refresh();
+    CHECK (page.getKnob (SatField::drive)->getModulation().connected);
+
+    // Saturation knobs make room for their dots; the knobs of the other pages do not change.
+    CHECK (page.getKnob (SatField::drive)->getPreferredBounds().getWidth() >= 60);
+    ui::Knob plain (*ui.processor.getState().getParameter (param::id::mix), "Mix");
+    CHECK (plain.getPreferredBounds().getWidth() == 60);
 }

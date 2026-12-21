@@ -9,6 +9,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 
@@ -36,12 +37,42 @@ class SatBandPopup;
     - Drag a crossover (line or frequency) sideways; double click it to type the frequency.
     - Slope button: a click opens the four slopes, the wheel steps through them.
     - The × of the mini panel removes its band; Supr removes the selected band.
+
+    Modulation (designs 08): a modulated crossover shows the range it moves in and where it is
+    now, with a dot that opens its connections; a modulated level shows where it is taken now in
+    the source's colour, while the white line stays at its knob. A right click on a crossover
+    offers to modulate it.
 */
 class SatDisplay final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit SatDisplay (SatController& controller);
     ~SatDisplay() override;
+
+    /** What the modulation does to the crossovers and the levels (set by the page 30 times a second). */
+    struct Modulation
+    {
+        std::array<bool, sat::maxBands - 1> crossoverConnected {};
+        std::array<double, sat::maxBands - 1> crossoverLowHz {}, crossoverHighHz {}, crossoverNowHz {}; // now: 0 = not running
+        std::array<juce::Colour, sat::maxBands - 1> crossoverColour {};
+        std::array<bool, sat::maxBands> levelConnected {};
+        std::array<float, sat::maxBands> levelNowDb {}; // below −100: not running
+        std::array<juce::Colour, sat::maxBands> levelColour {};
+
+        bool operator== (const Modulation&) const = default;
+    };
+
+    void setModulation (const Modulation& newModulation);
+    const Modulation& getModulation() const noexcept { return modulation; }
+
+    /** Right click on a crossover (line, frequency or slope button). */
+    std::function<void (int crossover)> onCrossoverPopupMenu;
+
+    /** Click on the dot of a modulated crossover. */
+    std::function<void (int crossover)> onCrossoverModulationClicked;
+
+    /** The dot of a modulated crossover, at the top of its line. */
+    juce::Rectangle<float> crossoverModulationDot (int crossover) const;
 
     /** 30 times a second while visible: spectrum and changes made elsewhere. */
     void refresh();
@@ -133,6 +164,8 @@ private:
 
     std::unique_ptr<juce::TextEditor> crossoverEditor;
     int typedCrossover = -1;
+
+    Modulation modulation;
 
     // What the last paint showed, to repaint only on changes.
     juce::String shownState;

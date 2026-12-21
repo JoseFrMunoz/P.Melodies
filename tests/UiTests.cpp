@@ -621,6 +621,46 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
         pm.refresh();
         savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08c-modulacion-generador");
         page.closeSourceEditor();
+
+        // Connected as in design 08-01: follower → drive of band 2, generator (inverted) → its level,
+        // a second follower → crossover 2 and the amount of the first connection.
+        {
+            using namespace sat::mod;
+            auto second = -1;
+            processor.getSatModulation().edit ([&] (Settings& m)
+            {
+                const auto drive = m.connect (follower, Target::forBand (1, BandTarget::drive));
+                m.slots[(size_t) drive].amount = 0.6f;
+                const auto level = m.connect (generator, Target::forBand (1, BandTarget::level));
+                m.slots[(size_t) level].inverted = true;
+                m.slots[(size_t) level].amount = 0.3f;
+                second = m.addSource (false);
+                m.followers[(size_t) second].input = inputMain;
+                m.slots[(size_t) m.connect (second, Target::forCrossover (1))].amount = 0.15f;
+                m.slots[(size_t) m.connect (second, Target::forSlot (drive))].amount = 0.4f;
+            });
+            auto hits = makeNoise (2, 48000, 0.02f);
+            for (int i = 0; i < hits.getNumSamples(); i += 9600)
+                for (int k = 0; k < 2400 && i + k < hits.getNumSamples(); ++k)
+                    for (int ch = 0; ch < 2; ++ch)
+                        hits.setSample (ch, i + k, hits.getSample (ch, i + k) * 30.0f * std::exp (-(float) k / 600.0f));
+            runProcessor (processor, hits, blockSizes (9600 + 1200, 512));
+            pm.refresh();
+            savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08e-modulacion-conectada");
+
+            page.openSlotPanel (Target::forBand (1, BandTarget::drive));
+            pm.refresh();
+            savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08f-modulacion-conexiones");
+            page.closeSlotPanel();
+
+            // Dragging Seguidor 1 to Mix.
+            page.beginConnect (follower);
+            auto* mix = page.getKnob (param::SatField::mix);
+            page.moveConnect (mix->getDialCentre() + mix->getPosition().toFloat() + juce::Point<float> (6.0f, 8.0f));
+            savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08g-modulacion-arrastrar");
+            page.endConnect ({ 2.0f, 2.0f }); // dropped nowhere: nothing changes
+            juce::ignoreUnused (second);
+        }
         for (int s = 0; s < 3; ++s)
             page.addSource (false);
         page.addSource (true);

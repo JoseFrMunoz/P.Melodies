@@ -8,6 +8,7 @@
 #include "core/SatModulationStore.h"
 #include "core/ValueFormat.h"
 #include "ui/Icons.h"
+#include "ui/sat/ModulationTargets.h"
 #include "ui/theme/LookAndFeel.h"
 
 namespace pm::ui
@@ -147,6 +148,134 @@ private:
     SatPanel& panel;
 };
 
+/**
+    While a chip is dragged to connect it (design 08-04): the page dims except where it can be
+    dropped, the targets are outlined, a line follows the pointer and snaps to the nearest target.
+    The mouse stays with the chip: this layer only draws.
+*/
+class SatPanel::ConnectLayer final : public juce::Component
+{
+public:
+    ConnectLayer (SatPanel& p, int s) : source (s), panel (p)
+    {
+        setInterceptsMouseClicks (false, false);
+        pointer = panel.modulationRow.getDotPosition (source) + panel.modulationRow.getPosition().toFloat();
+    }
+
+    void move (juce::Point<float> position)
+    {
+        pointer = position;
+        const auto t = panel.connectTargetAt (position);
+        snapped = t.has_value() ? std::optional<sat::mod::Target> (t->target) : std::nullopt;
+        snappedToBand = t.has_value() && t->shape == ConnectTarget::Shape::band;
+        repaint();
+    }
+
+    const int source;
+    std::optional<sat::mod::Target> snapped;
+    bool snappedToBand = false;
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto& theme = themeOf (*this);
+        const auto colour = theme.modulationColour (source);
+        const auto targets = panel.getConnectTargets();
+
+        // Dim everything but the display, the knobs and the chip being dragged.
+        juce::Path dim;
+        dim.setUsingNonZeroWinding (false);
+        dim.addRectangle (getLocalBounds().toFloat());
+        dim.addRoundedRectangle (panel.display.getBounds().toFloat(), 8.0f);
+        for (const auto& t : targets)
+            if (t.shape == ConnectTarget::Shape::round)
+                dim.addRoundedRectangle (panel.anchorOf (t.target).toFloat().expanded (6.0f), 10.0f);
+        if (auto* chip = panel.modulationRow.findChip (source))
+            dim.addRoundedRectangle ((chip->getBounds() + panel.modulationRow.getPosition()).toFloat(), 8.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillPath (dim);
+
+        const float dashes[] = { 3.0f, 3.0f };
+        juce::Rectangle<float> snappedArea;
+        for (const auto& t : targets)
+        {
+            const auto hot = snapped.has_value() && *snapped == t.target;
+            if (hot)
+                snappedArea = t.area;
+            juce::Path outline;
+            if (t.shape == ConnectTarget::Shape::round)
+                outline.addEllipse (t.area);
+            else if (t.shape == ConnectTarget::Shape::button)
+                outline.addRoundedRectangle (t.area, 5.0f);
+            else
+                outline.addRoundedRectangle (t.area, 6.0f);
+
+            if (hot)
+            {
+                g.setColour (colour.withAlpha (0.35f));
+                g.strokePath (outline, juce::PathStrokeType (5.0f));
+                g.setColour (colour);
+                g.strokePath (outline, juce::PathStrokeType (2.2f));
+            }
+            else
+            {
+                juce::Path dashed;
+                juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
+                g.setColour (colour.withAlpha (t.shape == ConnectTarget::Shape::band ? 0.35f : 0.5f));
+                g.fillPath (dashed);
+            }
+        }
+
+        // The connection: from the chip's dot to the target (or the pointer).
+        const auto from = panel.modulationRow.getDotPosition (source) + panel.modulationRow.getPosition().toFloat();
+        const auto to = snapped.has_value() && ! snappedToBand && ! snappedArea.isEmpty() ? snappedArea.getCentre() : pointer;
+        g.setColour (colour.withAlpha (0.35f));
+        g.drawLine ({ from, to }, 5.0f);
+        g.setColour (colour);
+        g.drawLine ({ from, to }, 2.0f);
+        g.fillEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (from));
+        g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre (to));
+
+        // What it would connect.
+        if (snapped.has_value())
+        {
+            const auto label = modview::sourceName (source) + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 "))
+                               + modtarget::targetName (panel.processor.getSatModulation().get(), *snapped);
+            const auto font = theme.ui (11.5f);
+            const auto w = std::ceil (textWidth (font, label)) + 16.0f;
+            auto box = juce::Rectangle<float> (w, 22.0f).withPosition (to.x + 18.0f, to.y - 36.0f);
+            box = box.withX (juce::jlimit (4.0f, (float) getWidth() - 4.0f - w, box.getX())).withY (juce::jmax (4.0f, box.getY()));
+            g.setColour (theme.colours.elevatedHigh);
+            g.fillRoundedRectangle (box, 5.0f);
+            g.setColour (theme.colours.borderHover);
+            g.drawRoundedRectangle (box, 5.0f, 1.0f);
+            g.setColour (theme.colours.text);
+            g.setFont (font);
+            g.drawText (label, box, juce::Justification::centred, false);
+        }
+    }
+
+private:
+    SatPanel& panel;
+    juce::Point<float> pointer;
+};
+
+/** Holds the connections of a destination; a click outside closes it. */
+class SatPanel::SlotLayer final : public juce::Component
+{
+public:
+    SlotLayer (SatPanel& p, const sat::mod::Target& target)
+        : panel (p), slots (p.processor.getSatModulation(), p.processor.getSaturationMonitor(), target)
+    {
+        setTitle ("Conexiones");
+        addAndMakeVisible (slots);
+    }
+
+    void mouseDown (const juce::MouseEvent&) override { panel.closeSlotPanel(); }
+
+    SatPanel& panel;
+    SlotPanel slots;
+};
+
 //==============================================================================
 SatPanel::SatPanel (PMelodiesProcessor& p)
     : processor (p),
@@ -195,6 +324,14 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
             openSourceEditor (source);
     };
 
+    modulationRow.onConnectStarted = [this] (int source) { beginConnect (source); };
+    modulationRow.onConnectMoved = [this] (int, juce::Point<float> where) { moveConnect (where + modulationRow.getPosition().toFloat()); };
+    modulationRow.onConnectEnded = [this] (int, juce::Point<float> where) { endConnect (where + modulationRow.getPosition().toFloat()); };
+
+    display.onCrossoverPopupMenu = [this] (int crossover)
+    { showTargetMenu (sat::mod::Target::forCrossover (crossover), display); };
+    display.onCrossoverModulationClicked = [this] (int crossover) { openSlotPanel (sat::mod::Target::forCrossover (crossover)); };
+
     for (auto* c : std::initializer_list<juce::Component*> { &oversampling, &addBand, &display, styleButton.get(), &solo, &modulationRow })
         addAndMakeVisible (c);
 
@@ -235,6 +372,8 @@ juce::String SatPanel::chainStatus() const
 void SatPanel::rebuildBandControls()
 {
     closeStyleMenu();
+    if (slotLayer != nullptr && slotLayer->slots.getTarget().kind == sat::mod::TargetKind::band)
+        closeSlotPanel(); // its knob is going
     shownBand = controller.getSelectedBand();
     const auto copper = themeOf (*this).moduleColour (ModuleId::saturation);
 
@@ -244,7 +383,15 @@ void SatPanel::rebuildBandControls()
         knob = std::make_unique<Knob> (controller.parameter (shownBand, spec.field), text (spec.label),
                                        spec.tone ? Knob::Style::inlineRow : Knob::Style::standard);
         knob->setAccentColour (copper);
-        knob->setTooltip (text (spec.help));
+        knob->setTooltip (text (spec.help) + text ("\nClic derecho: modularlo."));
+        knob->setModulatable (true);
+        if (const auto target = modtarget::bandTargetOf (spec.field))
+        {
+            const auto t = sat::mod::Target::forBand (shownBand, *target);
+            auto* k = knob.get();
+            knob->onPopupMenu = [this, t, k] (const juce::MouseEvent&) { showTargetMenu (t, *k); };
+            knob->onModulationClicked = [this, t] { openSlotPanel (t); };
+        }
         addAndMakeVisible (*knob);
     }
 
@@ -356,6 +503,207 @@ void SatPanel::closeSourceEditor()
     juce::MessageManager::callAsync ([e = std::shared_ptr<SourceEditor> (sourceEditor.release())] () mutable { e.reset(); });
 }
 
+//==============================================================================
+std::vector<SatPanel::ConnectTarget> SatPanel::getConnectTargets() const
+{
+    std::vector<ConnectTarget> targets;
+    for (const auto& spec : knobSpecs)
+        if (auto* knob = knobs[(size_t) spec.field].get())
+            if (const auto field = modtarget::bandTargetOf (spec.field))
+            {
+                const auto centre = knob->getDialCentre() + knob->getPosition().toFloat();
+                const auto radius = spec.tone ? 18.0f : 25.0f;
+                targets.push_back ({ sat::mod::Target::forBand (shownBand, *field),
+                                     juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (centre), ConnectTarget::Shape::round });
+            }
+
+    const auto origin = display.getPosition().toFloat();
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+        targets.push_back ({ sat::mod::Target::forCrossover (j), display.slopeButton (j).expanded (4.0f) + origin,
+                             ConnectTarget::Shape::button });
+    // A band column of the display: its drive (dragging up and down in it is drive too).
+    for (int b = 0; b < controller.getNumBands(); ++b)
+        targets.push_back ({ sat::mod::Target::forBand (b, sat::mod::BandTarget::drive), display.bandArea (b).reduced (4.0f) + origin,
+                             ConnectTarget::Shape::band });
+    return targets;
+}
+
+std::optional<SatPanel::ConnectTarget> SatPanel::connectTargetAt (juce::Point<float> position) const
+{
+    std::optional<ConnectTarget> best;
+    auto bestDistance = 1.0e9f;
+    for (const auto& t : getConnectTargets())
+    {
+        if (t.shape == ConnectTarget::Shape::band)
+            continue;
+        // Knobs and crossover buttons snap from a little around them.
+        const auto reach = t.shape == ConnectTarget::Shape::round ? t.area.getWidth() * 0.5f + 12.0f : 0.0f;
+        const auto distance = t.shape == ConnectTarget::Shape::round ? t.area.getCentre().getDistanceFrom (position)
+                                                                     : (t.area.expanded (10.0f).contains (position) ? 0.0f : 1.0e9f);
+        if (distance <= reach && distance < bestDistance)
+        {
+            bestDistance = distance;
+            best = t;
+        }
+    }
+    if (best.has_value())
+        return best;
+    for (const auto& t : getConnectTargets())
+        if (t.shape == ConnectTarget::Shape::band && t.area.contains (position))
+            return t;
+    return std::nullopt;
+}
+
+juce::Rectangle<int> SatPanel::anchorOf (const sat::mod::Target& target) const
+{
+    if (target.kind == sat::mod::TargetKind::band && target.band == shownBand)
+        if (auto* knob = knobs[(size_t) modtarget::fieldOf ((sat::mod::BandTarget) target.field)].get())
+        {
+            const auto centre = (knob->getDialCentre() + knob->getPosition().toFloat()).roundToInt();
+            return juce::Rectangle<int> (44, 44).withCentre (centre);
+        }
+    if (target.kind == sat::mod::TargetKind::band)
+        return display.bandArea (target.band).toNearestInt().withHeight (40) + display.getPosition();
+    if (target.kind == sat::mod::TargetKind::crossover && target.index < controller.getNumBands() - 1)
+        return display.slopeButton (target.index).toNearestInt() + display.getPosition();
+    return {};
+}
+
+void SatPanel::beginConnect (int source)
+{
+    closeSlotPanel();
+    closeAddSourceMenu();
+    if (sourceEditor != nullptr)
+        sourceEditor->setVisible (false); // over the display's targets; back when the drag ends
+    connectLayer = std::make_unique<ConnectLayer> (*this, source);
+    addAndMakeVisible (*connectLayer);
+    connectLayer->setBounds (getLocalBounds());
+}
+
+void SatPanel::moveConnect (juce::Point<float> position)
+{
+    if (connectLayer != nullptr)
+        connectLayer->move (position);
+}
+
+bool SatPanel::endConnect (juce::Point<float> position)
+{
+    if (connectLayer == nullptr)
+        return false;
+    const auto source = connectLayer->source;
+    connectLayer.reset();
+    if (sourceEditor != nullptr)
+        sourceEditor->setVisible (true);
+
+    const auto target = connectTargetAt (position);
+    if (! target.has_value())
+        return false;
+    auto slot = -1;
+    processor.getSatModulation().edit ([&] (sat::mod::Settings& m) { slot = m.connect (source, target->target); });
+    refresh();
+    if (slot < 0)
+        return false;
+    openSlotPanel (target->target);
+    return true;
+}
+
+SlotPanel* SatPanel::getSlotPanel() noexcept { return slotLayer != nullptr ? &slotLayer->slots : nullptr; }
+
+void SatPanel::openSlotPanel (const sat::mod::Target& target)
+{
+    closeSlotPanel();
+    if (modtarget::slotsReaching (processor.getSatModulation().get(), target).empty())
+        return;
+    slotLayer = std::make_unique<SlotLayer> (*this, target);
+    addAndMakeVisible (*slotLayer);
+    resized();
+}
+
+void SatPanel::closeSlotPanel()
+{
+    if (slotLayer == nullptr)
+        return;
+    slotLayer->setVisible (false);
+    // Maybe called from inside the panel: delete it afterwards.
+    juce::MessageManager::callAsync ([layer = std::shared_ptr<SlotLayer> (slotLayer.release())] () mutable { layer.reset(); });
+}
+
+juce::PopupMenu SatPanel::buildTargetMenu (const sat::mod::Target& target) const
+{
+    const auto& m = processor.getSatModulation().get();
+    const auto name = target.kind == sat::mod::TargetKind::band ? modtarget::fieldName ((sat::mod::BandTarget) target.field)
+                                                                 : modtarget::targetName (m, target);
+    return modtarget::buildMenu (m, target, name, themeOf (*this));
+}
+
+void SatPanel::handleTargetMenuResult (const sat::mod::Target& target, int result)
+{
+    if (result == 0)
+        return;
+    modtarget::applyMenuResult (processor.getSatModulation(), target, result);
+    refresh();
+}
+
+void SatPanel::showTargetMenu (const sat::mod::Target& target, juce::Component& anchor)
+{
+    buildTargetMenu (target).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&anchor).withMousePosition(),
+                                            [safe = juce::Component::SafePointer<SatPanel> (this), target] (int result)
+                                            {
+                                                if (safe != nullptr)
+                                                    safe->handleTargetMenuResult (target, result);
+                                            });
+}
+
+void SatPanel::refreshModulationViews()
+{
+    const auto& m = processor.getSatModulation().get();
+    const auto& monitor = processor.getSaturationMonitor();
+    const auto& theme = themeOf (*this);
+
+    for (const auto& spec : knobSpecs)
+        if (auto* knob = knobs[(size_t) spec.field].get())
+            if (const auto field = modtarget::bandTargetOf (spec.field))
+                knob->setModulation (modtarget::knobModulation (m, monitor, sat::mod::Target::forBand (shownBand, *field), theme));
+
+    SatDisplay::Modulation view;
+    const auto octaves = std::log2 (dsp::sat::maxCrossoverHz / dsp::sat::minCrossoverHz);
+    const auto hzOf = [octaves] (float unit) { return dsp::sat::minCrossoverHz * std::exp2 ((double) unit * octaves); };
+    const auto crossovers = controller.getCrossovers();
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+    {
+        const auto target = sat::mod::Target::forCrossover (j);
+        const auto k = modtarget::knobModulation (m, monitor, target, theme);
+        if (! k.connected)
+            continue;
+        const auto knob = (float) (std::log2 (crossovers[(size_t) j] / dsp::sat::minCrossoverHz) / octaves);
+        const auto range = modtarget::modulationRange (m, target, knob);
+        view.crossoverConnected[(size_t) j] = true;
+        view.crossoverLowHz[(size_t) j] = hzOf (range.low);
+        view.crossoverHighHz[(size_t) j] = hzOf (range.high);
+        view.crossoverNowHz[(size_t) j] = k.now >= 0.0f ? hzOf (k.now) : 0.0;
+        view.crossoverColour[(size_t) j] = k.numDots > 0 ? (k.ring.isTransparent() ? k.dots[0] : k.ring) : theme.colours.modFollower;
+    }
+    for (int b = 0; b < controller.getNumBands(); ++b)
+    {
+        const auto k = modtarget::knobModulation (m, monitor, sat::mod::Target::forBand (b, sat::mod::BandTarget::level), theme);
+        if (! k.connected)
+            continue;
+        view.levelConnected[(size_t) b] = true;
+        view.levelNowDb[(size_t) b] = k.now >= 0.0f ? (k.now * 2.0f - 1.0f) * sat::maxLevelDb : -1000.0f;
+        view.levelColour[(size_t) b] = k.ring.isTransparent() ? k.dots[0] : k.ring;
+    }
+    display.setModulation (view);
+
+    if (slotLayer != nullptr)
+    {
+        slotLayer->slots.refresh();
+        if (slotLayer->slots.isEmpty())
+            closeSlotPanel();
+        else if (slotLayer->slots.getHeight() != slotLayer->slots.getPreferredHeight())
+            resized();
+    }
+}
+
 void SatPanel::refresh()
 {
     if (controller.getSelectedBand() != shownBand)
@@ -371,6 +719,7 @@ void SatPanel::refresh()
     display.refresh();
 
     modulationRow.refresh();
+    refreshModulationViews();
     if (sourceEditor != nullptr)
     {
         if (processor.getSatModulation().get().sourceExists (sourceEditor->getSource()))
@@ -472,7 +821,7 @@ void SatPanel::resized()
     for (size_t i = 0; i < mainFields.size(); ++i)
         if (auto* knob = knobs[(size_t) mainFields[i]].get())
         {
-            const auto w = knob->getPreferredBounds().getWidth();
+            const auto w = juce::jmin (knob->getPreferredBounds().getWidth(), (int) slotWidth - 2);
             const auto centreX = row.getX() + (int) std::round (slotWidth * ((float) i + 0.5f));
             knob->setBounds (juce::Rectangle<int> (w, row.getHeight()).withCentre ({ centreX, row.getCentreY() }));
         }
@@ -500,6 +849,23 @@ void SatPanel::resized()
         const auto position = display.getPosition() + juce::Point<int> (86, 2);
         const auto x = juce::jmin (position.x, juce::jmax (0, getWidth() - 4 - SourceEditor::width));
         sourceEditor->setBounds (x, position.y, SourceEditor::width, SourceEditor::height);
+    }
+
+    if (connectLayer != nullptr)
+        connectLayer->setBounds (getLocalBounds());
+
+    if (slotLayer != nullptr)
+    {
+        slotLayer->setBounds (getLocalBounds());
+        const auto anchor = anchorOf (slotLayer->slots.getTarget());
+        const auto h = slotLayer->slots.getPreferredHeight();
+        const auto w = SlotPanel::width;
+        auto y = anchor.getY() - 6 - h;
+        if (y < 4)
+            y = anchor.getBottom() + 6;
+        y = juce::jlimit (4, juce::jmax (4, getHeight() - 4 - h), y);
+        const auto x = juce::jlimit (4, juce::jmax (4, getWidth() - 4 - w), anchor.getCentreX() - w / 2);
+        slotLayer->slots.setBounds (x, y, w, h);
     }
 
     if (addMenuLayer != nullptr)
