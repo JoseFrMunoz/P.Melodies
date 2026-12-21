@@ -110,14 +110,14 @@ TEST_CASE ("Theme: module colours and embedded fonts", "[ui][theme][phase0]")
     CHECK (theme.display (16.0f).getTypefacePtr()->getName().contains ("Space Grotesk"));
 }
 
-TEST_CASE ("The editor opens at 1000 x 640 and paints", "[ui][phase0]")
+TEST_CASE ("The editor opens at 1000 x 512 and paints", "[ui][phase0]")
 {
     PMelodiesProcessor processor;
     prepareProcessor (processor, 48000.0, 512, 2);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
     CHECK (editor->getWidth() == 1000);
-    CHECK (editor->getHeight() == 640);
+    CHECK (editor->getHeight() == 512);
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
     CHECK (image.getWidth() == 1000);

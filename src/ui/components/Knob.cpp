@@ -16,7 +16,7 @@ namespace
 constexpr float startAngle = juce::MathConstants<float>::pi * 1.25f;
 constexpr float sweepAngle = juce::MathConstants<float>::pi * 1.5f;
 
-constexpr int standardDial = 46;
+constexpr int standardDial = 40;
 constexpr int compactDial = 32;
 constexpr int inlineDial = 30;
 constexpr int valueHeight = 14;

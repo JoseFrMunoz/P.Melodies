@@ -100,7 +100,7 @@ void EqPanel::paint (juce::Graphics& g)
 
 void EqPanel::resized()
 {
-    auto area = getLocalBounds().reduced (16, 14);
+    auto area = getLocalBounds().reduced (16, 12);
     headerArea = area.removeFromTop (28);
 
     // Header, from the right: scale, analyser, character.
@@ -119,9 +119,9 @@ void EqPanel::resized()
     place (character);
     characterLabel = row.removeFromRight ((int) std::ceil (textWidth (labelFont, text ("CAR\xc3\x81" "CTER"))) + 4);
 
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     graph.setBounds (area.removeFromTop (graphHeight));
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     bandPanel.setBounds (area.removeFromTop (bandPanelHeight));
 }
 

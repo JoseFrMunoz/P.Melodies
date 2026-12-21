@@ -21,7 +21,7 @@ namespace pm
 class PMelodiesProcessor;
 
 /**
-    Plugin window (1000 × 640): header, chain panel on the left, selected module on the right and
+    Plugin window (1000 × 512): header, chain panel on the left, selected module on the right and
     the global section in the footer. The interface reads the audio thread's meters through
     atomics on a 30 Hz timer and never blocks the audio thread.
 */
@@ -49,7 +49,7 @@ public:
     ui::FooterBar& getFooter() noexcept { return footer; }
 
     static constexpr int baseWidth = 1000;
-    static constexpr int baseHeight = 640;
+    static constexpr int baseHeight = 512;
     static constexpr int refreshRateHz = 30;
 
 private:

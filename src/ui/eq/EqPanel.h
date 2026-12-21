@@ -38,8 +38,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int graphHeight = 300;
-    static constexpr int bandPanelHeight = 104;
+    static constexpr int graphHeight = 256;
+    static constexpr int bandPanelHeight = 96;
 
 private:
     EqController controller;

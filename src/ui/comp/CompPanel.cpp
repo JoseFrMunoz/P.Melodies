@@ -246,7 +246,7 @@ void CompPanel::paint (juce::Graphics& g)
 
 void CompPanel::resized()
 {
-    auto area = getLocalBounds().reduced (16, 14);
+    auto area = getLocalBounds().reduced (16, 12);
     headerArea = area.removeFromTop (28);
 
     {
@@ -257,17 +257,17 @@ void CompPanel::resized()
         oversamplingLabel = row.removeFromRight ((int) std::ceil (textWidth (themeOf (*this).label(), "OVERSAMPLING")) + 4);
     }
 
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     styles.setBounds (area.removeFromTop (ChipSelector::height).withWidth (styles.getPreferredBounds().getWidth()));
 
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     auto graphs = area.removeFromTop (graphHeight);
     curve.setBounds (graphs.removeFromRight (curveWidth));
     graphs.removeFromRight (10);
     graph.setBounds (graphs);
 
     // Knobs spread over the whole width, the first and the last at the edges.
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     const auto knobSize = knobs[0]->getPreferredBounds();
     auto knobRow = area.removeFromTop (knobSize.getHeight());
     const auto slotWidth = (float) knobRow.getWidth() / (float) numKnobs;
@@ -278,9 +278,9 @@ void CompPanel::resized()
         knobs[i]->setBounds (juce::Rectangle<int> (w, knobRow.getHeight()).withCentre ({ centreX, knobRow.getCentreY() }));
     }
 
-    area.removeFromTop (10);
-    sidechainCard = area.removeFromTop (58);
-    auto row = sidechainCard.reduced (12, 8);
+    area.removeFromTop (8);
+    sidechainCard = area.removeFromTop (52);
+    auto row = sidechainCard.reduced (12, 6);
     sidechainLabel = row.removeFromLeft ((int) std::ceil (textWidth (themeOf (*this).label(), "SIDECHAIN")) + 4);
     row.removeFromLeft (12);
     sidechainEq.setBounds (row.removeFromLeft (200).withSizeKeepingCentre (200, 40));

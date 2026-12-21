@@ -334,7 +334,7 @@ void SatPanel::paint (juce::Graphics& g)
 void SatPanel::resized()
 {
     const auto& theme = themeOf (*this);
-    auto area = getLocalBounds().reduced (16, 14);
+    auto area = getLocalBounds().reduced (16, 12);
     headerArea = area.removeFromTop (28);
 
     {
@@ -362,12 +362,12 @@ void SatPanel::resized()
         oversamplingLabel = row.removeFromRight (labelWidth ("OVERSAMPLING"));
     }
 
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     display.setBounds (area.removeFromTop (displayHeight));
 
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     const auto* driveKnob = knobs[(size_t) SatField::drive].get();
-    const auto knobHeight = driveKnob != nullptr ? driveKnob->getPreferredBounds().getHeight() : 79;
+    const auto knobHeight = driveKnob != nullptr ? driveKnob->getPreferredBounds().getHeight() : 73;
     card = area.removeFromTop (10 + knobHeight + 8 + 1 + 8 + 32 + 10);
 
     auto inside = card.reduced (14, 10);
@@ -410,7 +410,7 @@ void SatPanel::resized()
             toneRow.removeFromLeft (10);
         }
 
-    area.removeFromTop (10);
+    area.removeFromTop (8);
     hint = area.removeFromTop (16);
 
     if (menuLayer != nullptr)

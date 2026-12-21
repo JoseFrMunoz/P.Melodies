@@ -67,7 +67,7 @@ public:
     Knob* findKnob (const juce::String& parameterId) noexcept;
 
     static constexpr int numKnobs = 10;
-    static constexpr int graphHeight = 196;
+    static constexpr int graphHeight = 176;
     static constexpr int curveWidth = 200;
 
     void paint (juce::Graphics&) override;

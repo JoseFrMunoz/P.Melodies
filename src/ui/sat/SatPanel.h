@@ -67,7 +67,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int displayHeight = 218;
+    static constexpr int displayHeight = 186;
 
 private:
     class StyleButton;

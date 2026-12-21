@@ -51,9 +51,9 @@ struct Palette
 struct Metrics
 {
     int windowWidth = 1000;
-    int windowHeight = 640;
-    int headerHeight = 48;
-    int footerHeight = 64;
+    int windowHeight = 512; // 640 until P.P. asked for a window 20 % less tall (2026-12-21)
+    int headerHeight = 40;
+    int footerHeight = 52;
     int chainPanelWidth = 180;
     int settingsPanelWidth = 330;
 
