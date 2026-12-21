@@ -453,12 +453,17 @@ juce::String SatDisplay::getTooltip()
     if (hoveredSlope >= 0 && hoveredSlope < controller.getNumBands() - 1)
         return "Crossover " + juce::String (hoveredSlope + 1) + text (" \xc2\xb7 ") + slopeText (controller.getSlopeIndex (hoveredSlope))
                + text ("\nPendiente del corte entre las bandas ") + juce::String (hoveredSlope + 1) + " y "
-               + juce::String (hoveredSlope + 2) + text (". Clic: elegirla; rueda: cambiarla. Con cualquier pendiente, las "
-                                                       "bandas sin procesar suman la se\xc3\xb1" "al original.");
+               + juce::String (hoveredSlope + 2) + text (". Clic: elegirla; rueda: cambiarla; clic derecho: modular el crossover. "
+                                                       "Con cualquier pendiente, las bandas sin procesar suman la se\xc3\xb1" "al original.");
     if (hoveredCrossover >= 0 && hoveredCrossover < controller.getNumBands() - 1)
         return "Crossover " + juce::String (hoveredCrossover + 1) + text (" \xc2\xb7 ")
                + format::frequency (controller.getCrossovers()[(size_t) hoveredCrossover])
-               + text ("\nArrastra para moverlo; doble clic para escribir la frecuencia.");
+               + text ("\nArrastra para moverlo; doble clic para escribir la frecuencia. Clic derecho: modularlo.");
+    // What the line under the band card used to say, before the modulation row took its place (design 08).
+    if (hoveredBand >= 0 && hoveredBand < controller.getNumBands())
+        return "Banda " + juce::String (hoveredBand + 1)
+               + text ("\nArriba o abajo: drive \xc2\xb7 doble clic: la divide ah\xc3\xad \xc2\xb7 el punto de su l\xc3\xadnea: "
+                       "nivel \xc2\xb7 rueda: drive en pasos.");
     return {};
 }
 

@@ -789,6 +789,15 @@ TEST_CASE ("Saturation modulation: the row sits under the band card, empty by de
     CHECK (row.getAddButton().isEnabled());
     CHECK (row.getBounds().contains (row.getAddButton().getBounds() + row.getPosition()));
     CHECK (page.getSourceEditor() == nullptr);
+
+    // The line the row replaced said how to use the display: its tooltip says it now.
+    auto& display = page.getDisplay();
+    const auto inBand = display.bandArea (0).getCentre().withY (120.0f);
+    display.mouseMove (mouseEvent (display, inBand));
+    const auto tip = display.getTooltip();
+    CHECK (tip.startsWith ("Banda 1"));
+    CHECK (tip.contains ("doble clic"));
+    CHECK (tip.contains ("drive"));
 }
 
 TEST_CASE ("Saturation modulation: the add button offers the two kinds and adds the chosen one, up to 4 of each",
