@@ -26,7 +26,7 @@ namespace pm::ui
 /**
     The multiband saturation's page (designs 03 and 03b):
 
-        Saturación multibanda  3 de 6 bandas    OVERSAMPLING [Off 2x 4x 8x]  CROSSOVER [6 12 24 48] dB/oct  [+ Banda]
+        Saturación multibanda  3 de 6 bandas                   OVERSAMPLING [Off 2x 4x 8x]  [+ Banda]
         ┌ band display ─────────────────────────────────────────────────────────────────────────┐
         ┌ BANDA 2 · ESTILO [Válvula cálida ^]  Drive Mix Feedback Frec.FB Dynamics Nivel  [Solo] ┐
         │ TONO DE LA BANDA   Graves  Medios  Agudos  Presencia                            [Bypass]│
@@ -54,7 +54,6 @@ public:
     // For tests and screenshots.
     SatController& getController() noexcept { return controller; }
     SatDisplay& getDisplay() noexcept { return display; }
-    SegmentedSelector& getSlopeSelector() noexcept { return slope; }
     SegmentedSelector& getOversamplingSelector() noexcept { return oversampling; }
     PillButton& getAddButton() noexcept { return addBand; }
     HoldToggleButton& getSoloButton() noexcept { return solo; }
@@ -78,7 +77,7 @@ private:
 
     PMelodiesProcessor& processor;
     SatController controller;
-    SegmentedSelector oversampling, slope;
+    SegmentedSelector oversampling;
     PillButton addBand;
     SatDisplay display;
     std::unique_ptr<StyleButton> styleButton;
@@ -89,7 +88,7 @@ private:
 
     int shownBand = -1;
     juce::String shownSubtitle;
-    juce::Rectangle<int> headerArea, oversamplingLabel, slopeLabel, slopeUnit, card, styleLabel, toneSeparator, toneLabel, hint;
+    juce::Rectangle<int> headerArea, oversamplingLabel, card, styleLabel, toneSeparator, toneLabel, hint;
 };
 
 } // namespace pm::ui

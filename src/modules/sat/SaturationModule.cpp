@@ -15,7 +15,8 @@ void SaturationModule::setParameters (const ModuleParameters& parameters) noexce
 {
     pending = parameters.sat;
     pending.numBands = juce::jlimit (1, maxBands, pending.numBands);
-    pending.slopeIndex = juce::jlimit (0, (int) dsp::sat::crossoverSlopes.size() - 1, pending.slopeIndex);
+    for (auto& slope : pending.slopeIndices)
+        slope = juce::jlimit (0, (int) dsp::sat::crossoverSlopes.size() - 1, slope);
     pending.oversamplingIndex = juce::jlimit (0, 3, pending.oversamplingIndex);
 }
 
@@ -54,7 +55,7 @@ void SaturationModule::applyTargets (bool jump) noexcept
 
 void SaturationModule::resetCore() noexcept
 {
-    network.setStructure (pending.numBands, pending.slopeIndex);
+    network.setStructure (pending.numBands, pending.slopeIndices);
     applyTargets (true);
     for (int b = 0; b < maxBands; ++b)
     {
@@ -65,7 +66,7 @@ void SaturationModule::resetCore() noexcept
 
 bool SaturationModule::needsCoreRestart() const noexcept
 {
-    return pending.numBands != network.getNumBands() || pending.slopeIndex != network.getSlopeIndex();
+    return network.isStructureDifferent (pending.numBands, pending.slopeIndices);
 }
 
 bool SaturationModule::isCoreNeutral() const noexcept

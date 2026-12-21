@@ -59,10 +59,9 @@ inline constexpr const char* compScBellFreq = "compScBellFreq";
 inline constexpr const char* compScBellGain = "compScBellGain";
 inline constexpr const char* compScBellQ = "compScBellQ";
 
-// Multiband saturation (§6): band count, crossover slope, oversampling and the crossovers
-// "satX1" … "satX5". The band fields are satBandId().
+// Multiband saturation (§6): band count, oversampling, the crossovers "satX1" … "satX5" and
+// their slopes "satX1Slope" … "satX5Slope". The band fields are satBandId().
 inline constexpr const char* satBands = "satBands";
-inline constexpr const char* satSlope = "satSlope";
 inline constexpr const char* satOversampling = "satOversampling";
 } // namespace id
 
@@ -71,6 +70,9 @@ juce::StringArray compressorIds();
 
 /** Crossover between bands n and n + 1 (n from 1 to 5): "satX<n>". */
 juce::String satCrossoverId (int crossover);
+
+/** Slope of crossover n (n from 1 to 5): "satX<n>Slope" (P.P.'s review of phase 3, 2026-12-21). */
+juce::String satCrossoverSlopeId (int crossover);
 
 /** Fields of a saturation band. The IDs are "satB<n><Field>" with n from 1 to 6, e.g. "satB2Drive". */
 enum class SatField
@@ -221,9 +223,9 @@ private:
     struct Saturation
     {
         std::atomic<float>* bands = nullptr;
-        std::atomic<float>* slope = nullptr;
         std::atomic<float>* oversampling = nullptr;
         std::array<std::atomic<float>*, sat::maxCrossovers> crossovers {};
+        std::array<std::atomic<float>*, sat::maxCrossovers> slopes {};
         std::array<SaturationBand, sat::maxBands> band {};
     };
     Saturation sat;

@@ -91,7 +91,7 @@ double rmsOf (const juce::AudioBuffer<float>& x, int channel, int start, int end
 void threeBands (sat::Parameters& p)
 {
     p.numBands = 3;
-    p.slopeIndex = 2;
+    p.slopeIndices = { 2, 2, 2, 2, 2 };
     p.crossovers = { 300.0f, 3000.0f, 6000.0f, 10000.0f, 15000.0f };
 }
 
@@ -481,7 +481,8 @@ TEST_CASE ("Saturation module: changes while playing do not click", "[sat][modul
                               {
                                   threeBands (rig.p());
                                   rig.band (1) = rig.band (2) = rig.band (0);
-                                  rig.p().slopeIndex = (start / 12000) % 4;
+                                  // One crossover at a time, as from its slope button.
+                                  rig.p().slopeIndices[(size_t) ((start / 24000) % 2)] = (start / 12000) % 4;
                               });
         CHECK (s < reference + 2.0e-3);
     }
@@ -551,7 +552,7 @@ TEST_CASE ("Saturation module: processing does not allocate", "[sat][module][rea
     for (int round = 0; round < 60; ++round)
     {
         rig.p().numBands = 1 + round % 6;
-        rig.p().slopeIndex = round % 4;
+        rig.p().slopeIndices = { round % 4, (round + 1) % 4, (round + 2) % 4, round % 4, (round + 3) % 4 };
         rig.p().oversamplingIndex = round % 4;
         rig.p().soloMask = round % 7 == 0 ? 2u : 0u;
         for (int b = 0; b < sat::maxBands; ++b)

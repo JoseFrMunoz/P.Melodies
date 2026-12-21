@@ -84,7 +84,7 @@ TEST_CASE ("Saturation crossovers: the bands sum flat with 1 to 6 bands and ever
                 INFO ("rate " << rate << ", " << bands << " bands, " << crossoverSlopes[(size_t) slope] << " dB/oct");
                 CrossoverNetwork network;
                 network.prepare (rate);
-                network.setStructure (bands, slope);
+                network.setStructure (bands, { slope, slope, slope, slope, slope });
                 network.setFrequencies (spreadCrossovers (bands), true);
 
                 // Long enough for the lowest crossover's allpass to ring out (60 Hz at 384 kHz).
@@ -105,6 +105,59 @@ TEST_CASE ("Saturation crossovers: the bands sum flat with 1 to 6 bands and ever
             }
         }
     }
+}
+
+TEST_CASE ("Saturation crossovers: each crossover has its own slope and the bands still sum flat", "[sat][crossover][phase3]")
+{
+    // P.P.'s review (2026-12-21): a slope per crossover, as in Saturn 2. Every mix of slopes, in
+    // every position, with up to 6 bands, must still sum to an allpass.
+    const std::vector<CrossoverNetwork::SlopeIndices> mixes { { 0, 3, 1, 2, 0 }, { 3, 0, 2, 1, 3 }, { 1, 1, 0, 3, 2 },
+                                                              { 2, 3, 3, 0, 1 }, { 0, 1, 2, 3, 0 }, { 3, 2, 1, 0, 3 } };
+    for (const auto rate : { 44100.0, 96000.0 })
+        for (int bands = 2; bands <= maxBands; ++bands)
+            for (const auto& slopes : mixes)
+            {
+                INFO ("rate " << rate << ", " << bands << " bands, slopes " << slopes[0] << slopes[1] << slopes[2] << slopes[3]
+                              << slopes[4]);
+                CrossoverNetwork network;
+                network.prepare (rate);
+                network.setStructure (bands, slopes);
+                network.setFrequencies (spreadCrossovers (bands), true);
+                for (int j = 0; j < bands - 1; ++j)
+                    CHECK (network.getSlopeIndex (j) == slopes[(size_t) j]);
+
+                const auto length = 1 << 16;
+                std::vector<float> impulse ((size_t) length, 0.0f);
+                impulse[0] = 1.0f;
+                const auto split = splitMono (network, impulse);
+
+                std::vector<double> sum ((size_t) length, 0.0);
+                for (const auto& band : split)
+                    for (int i = 0; i < length; ++i)
+                        sum[(size_t) i] += band[(size_t) i];
+
+                auto worst = 0.0;
+                for (double hz = 20.0; hz <= 20000.0; hz *= 1.06)
+                    worst = std::max (worst, std::abs (magnitudeDbAt (sum, hz, rate)));
+                CHECK (worst < 0.01);
+            }
+
+    // Each crossover cuts with its own slope: two octaves below a 48 dB/oct crossover the band
+    // above it is far quieter than two octaves below a 6 dB/oct one.
+    CrossoverNetwork network;
+    network.prepare (96000.0);
+    network.setStructure (3, { 0, 3, 0, 0, 0 });
+    network.setFrequencies ({ 200.0, 4000.0, 8000.0, 12000.0, 16000.0 }, true);
+    std::vector<float> impulse (1 << 15, 0.0f);
+    impulse[0] = 1.0f;
+    const auto split = splitMono (network, impulse);
+    CHECK (magnitudeDbAt (impulseOf (split[1]), 50.0, 96000.0) == Catch::Approx (-12.3).margin (0.5));   // 6 dB/oct
+    CHECK (magnitudeDbAt (impulseOf (split[2]), 1000.0, 96000.0) == Catch::Approx (-96.3).margin (1.5)); // 48 dB/oct
+
+    // Only the crossovers in use count as a change of structure.
+    CHECK_FALSE (network.isStructureDifferent (3, { 0, 3, 2, 1, 2 }));
+    CHECK (network.isStructureDifferent (3, { 0, 2, 0, 0, 0 }));
+    CHECK (network.isStructureDifferent (4, { 0, 3, 0, 0, 0 }));
 }
 
 TEST_CASE ("Saturation crossovers: slopes and levels at the crossover frequency", "[sat][crossover][phase3]")
@@ -128,7 +181,7 @@ TEST_CASE ("Saturation crossovers: slopes and levels at the crossover frequency"
         INFO (crossoverSlopes[(size_t) c.slopeIndex] << " dB/oct");
         CrossoverNetwork network;
         network.prepare (rate);
-        network.setStructure (2, c.slopeIndex);
+        network.setStructure (2, { c.slopeIndex, 0, 0, 0, 0 });
         std::array<double, maxCrossovers> hz {};
         hz[0] = fc;
         network.setFrequencies (hz, true);
@@ -156,7 +209,7 @@ TEST_CASE ("Saturation crossovers: every band has the same phase (any two adjace
     constexpr double rate = 48000.0;
     CrossoverNetwork network;
     network.prepare (rate);
-    network.setStructure (4, 2);
+    network.setStructure (4, { 2, 2, 2, 2, 2 });
     network.setFrequencies ({ 100.0, 1000.0, 10000.0, 0.0, 0.0 }, true);
 
     std::vector<float> impulse (1 << 16, 0.0f);
@@ -176,7 +229,7 @@ TEST_CASE ("Saturation crossovers: gliding a crossover keeps the sum flat and sm
     constexpr double rate = 48000.0;
     CrossoverNetwork network;
     network.prepare (rate);
-    network.setStructure (3, 3);
+    network.setStructure (3, { 3, 3, 3, 3, 3 });
     network.setFrequencies ({ 200.0, 2000.0, 0.0, 0.0, 0.0 }, true);
 
     // A sine at 600 Hz while the first crossover sweeps 200 Hz → 1.5 kHz → 200 Hz, block by block.

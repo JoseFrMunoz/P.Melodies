@@ -70,7 +70,7 @@ El EQ no tiene latencia (v1, sin oversampling) y los otros tres módulos reserva
 - **Encender:** se reinician los filtros, se procesa en silencio durante un *pre-roll* que los rellena y después hay un fundido de entrada de 10 ms.
 - **Apagar:** fundido de salida de 10 ms hasta la ruta seca alineada.
 - **Cambiar el factor de oversampling:** fundido de salida, cambio, *pre-roll* y fundido de entrada, todo sin clics.
-- **Reconstruir el núcleo** (desde la fase 3, `needsCoreRestart`): la saturación lo pide cuando cambian el número de bandas o la pendiente de los crossovers, porque cambia la estructura de sus filtros. Sigue la misma secuencia que un cambio de oversampling.
+- **Reconstruir el núcleo** (desde la fase 3, `needsCoreRestart`): la saturación lo pide cuando cambian el número de bandas o la pendiente de un crossover en uso, porque cambia la estructura de sus filtros. Sigue la misma secuencia que un cambio de oversampling.
 
 **Sidechain:** un módulo que lee el sidechain externo (el compresor) lo recibe a su frecuencia de oversampling. `ModuleBase` lo sobremuestrea con los mismos filtros que el audio, así que las dos señales llegan alineadas.
 

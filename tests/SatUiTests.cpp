@@ -86,7 +86,7 @@ TEST_CASE ("Saturation page: laid out as design 03, inside the panel and without
     CHECK_FALSE (ui.pmEditor().getModulePanel().getEqPanel().isVisible());
     CHECK_FALSE (ui.pmEditor().getModulePanel().getCompPanel().isVisible());
 
-    std::vector<juce::Component*> parts { &page.getOversamplingSelector(), &page.getSlopeSelector(), &page.getAddButton(),
+    std::vector<juce::Component*> parts { &page.getOversamplingSelector(), &page.getAddButton(),
                                           &page.getDisplay(), &page.getStyleButton(), &page.getSoloButton(),
                                           page.getBypassButton() };
     for (const auto field : { SatField::drive, SatField::mix, SatField::feedback, SatField::feedbackFrequency, SatField::dynamics,
@@ -241,17 +241,18 @@ TEST_CASE ("Saturation page: crossovers drag, stay 1/3 octave apart and can be t
     setParameter (ui.processor, param::satCrossoverId (2), 2500.0f);
     ui.page->refresh();
 
-    // Drag the first pill to 600 Hz.
-    const auto pill = d.crossoverPill (0).getCentre();
-    drag (d, pill, { d.xForFrequency (600.0), pill.y });
+    // Drag the first one by its frequency to 600 Hz.
+    const auto label = d.crossoverLabel (0).getCentre();
+    drag (d, label, { label.x + d.xForFrequency (600.0) - d.xForFrequency (200.0), label.y });
     CHECK (c.getCrossovers()[0] == Catch::Approx (600.0).epsilon (0.02));
 
-    // Past the second one: it stops 1/3 octave below it.
-    drag (d, { d.xForFrequency (600.0), pill.y }, { d.xForFrequency (8000.0), pill.y });
+    // By the line, anywhere along it: past the second one, it stops 1/3 octave below it.
+    const auto top = juce::Point<float> (d.xForFrequency (600.0), 12.0f);
+    drag (d, top, { d.xForFrequency (8000.0), top.y });
     CHECK (c.getCrossovers()[0] == Catch::Approx (2500.0 / std::pow (2.0, 1.0 / 3.0)).epsilon (1.0e-3));
 
-    // Typed: double click on the pill, then the value.
-    d.mouseDoubleClick (mouseEvent (d, d.crossoverPill (1).getCentre()));
+    // Typed: double click on the line, then the value.
+    d.mouseDoubleClick (mouseEvent (d, { d.xForFrequency (2500.0), 30.0f }));
     CHECK (d.isTypingCrossover());
     d.applyTypedCrossover (1, "5 kHz");
     CHECK (c.getCrossovers()[1] == Catch::Approx (5000.0).epsilon (1.0e-3));
@@ -259,6 +260,86 @@ TEST_CASE ("Saturation page: crossovers drag, stay 1/3 octave apart and can be t
     CHECK (c.getCrossovers()[1] == Catch::Approx (c.topFrequency()).epsilon (1.0e-3));
     d.applyTypedCrossover (1, "no es un número");
     CHECK (c.getCrossovers()[1] == Catch::Approx (c.topFrequency()).epsilon (1.0e-3));
+}
+
+TEST_CASE ("Saturation page: each crossover has its own slope button, as in Saturn 2", "[ui][sat][phase3]")
+{
+    SatUi ui;
+    auto& c = ui.controller();
+    auto& d = ui.display();
+    const auto slopeParameter = [&ui] (int j) { return juce::roundToInt (ui.value (param::satCrossoverSlopeId (j + 1))); };
+
+    // No slope selector in the header any more: one button in the middle of each crossover line.
+    setParameter (ui.processor, param::id::satBands, 2.0f); // 3 bands
+    setParameter (ui.processor, param::satCrossoverId (1), 200.0f);
+    setParameter (ui.processor, param::satCrossoverId (2), 2500.0f);
+    ui.page->refresh();
+    for (int j = 0; j < 2; ++j)
+    {
+        const auto button = d.slopeButton (j);
+        CHECK (button.getCentreX() == Catch::Approx (d.xForFrequency (c.getCrossovers()[(size_t) j])));
+        CHECK (d.getLocalBounds().toFloat().contains (button));
+        CHECK (d.slopeButtonAt (button.getCentre()) == j);
+        CHECK (c.getSlopeIndex (j) == dsp::sat::defaultSlopeIndex);
+    }
+    CHECK (d.slopeButtonAt ({ d.xForFrequency (700.0), d.slopeButton (0).getCentreY() }) == -1);
+
+    // Its menu: the four slopes, the current one ticked; choosing one changes only that crossover.
+    auto menu = d.buildSlopeMenu (1);
+    auto items = 0, ticked = 0;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        if (it.getItem().itemID > 0)
+        {
+            ++items;
+            ticked += it.getItem().isTicked ? 1 : 0;
+        }
+    CHECK (items == 4);
+    CHECK (ticked == 1);
+    d.handleSlopeMenuResult (1, 4); // 48 dB/oct
+    CHECK (slopeParameter (1) == 3);
+    CHECK (slopeParameter (0) == dsp::sat::defaultSlopeIndex);
+    d.handleSlopeMenuResult (1, 0); // dismissed: nothing changes
+    CHECK (slopeParameter (1) == 3);
+    CHECK_FALSE (d.isSlopeMenuOpen());
+
+    // The wheel over the button steps through the slopes and stops at the ends.
+    const auto over = d.slopeButton (0).getCentre();
+    juce::MouseWheelDetails notch {};
+    notch.deltaY = -1.0f;
+    for (int i = 0; i < 5; ++i)
+        d.mouseWheelMove (mouseEvent (d, over), notch);
+    CHECK (slopeParameter (0) == 0);
+    notch.deltaY = 1.0f;
+    d.mouseWheelMove (mouseEvent (d, over), notch);
+    CHECK (slopeParameter (0) == 1);
+    CHECK (ui.band (0, SatField::drive) == 0.0f); // the wheel did not touch the band's drive
+
+    // Dragging the button sideways moves its crossover (and opens no menu).
+    drag (d, over, { d.xForFrequency (400.0), over.y });
+    CHECK (c.getCrossovers()[0] == Catch::Approx (400.0).epsilon (0.02));
+    CHECK_FALSE (d.isSlopeMenuOpen());
+    CHECK (slopeParameter (0) == 1);
+
+    // The tooltip names the crossover and its slope.
+    d.mouseMove (mouseEvent (d, d.slopeButton (1).getCentre()));
+    CHECK (d.getTooltip().startsWith (juce::String (juce::CharPointer_UTF8 ("Crossover 2 \xc2\xb7 48 dB/oct"))));
+    d.mouseMove (mouseEvent (d, { d.xForFrequency (2500.0), 20.0f }));
+    CHECK (d.getTooltip().startsWith ("Crossover 2"));
+
+    // The slopes move with their crossovers when bands come and go.
+    c.setSelectedBand (0);
+    REQUIRE (c.addBand() == 1); // 200 Hz (12 dB/oct) and 2,5 kHz (48) move up; the new one copies the one above
+    CHECK (slopeParameter (0) == 1);
+    CHECK (slopeParameter (1) == 1);
+    CHECK (slopeParameter (2) == 3);
+    c.setSlopeIndex (0, 0);
+    c.removeBand (1); // its lower crossover goes; the others move down with their slopes
+    CHECK (c.getNumBands() == 3);
+    CHECK (slopeParameter (0) == 1);
+    CHECK (slopeParameter (1) == 3);
+
+    // The audio uses them: the engine's snapshot has each crossover's slope.
+    REQUIRE (ui.processor.getState().getParameter (param::satCrossoverSlopeId (5)) != nullptr);
 }
 
 TEST_CASE ("Saturation page: drive and level from the display, and the wheel", "[ui][sat][phase3]")

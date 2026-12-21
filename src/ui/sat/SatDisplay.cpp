@@ -19,10 +19,12 @@ using param::SatField;
 juce::String text (const char* utf8) { return juce::String (juce::CharPointer_UTF8 (utf8)); }
 
 constexpr double lowestHz = 20.0, highestHz = 20000.0;
-constexpr float levelTop = 52.0f;      // +24 dB
-constexpr float levelBottomGap = 42.0f; // −24 dB, above the crossover pills
-constexpr float pillHeight = 18.0f;
-constexpr float pillBottomGap = 12.0f;
+constexpr float levelTop = 52.0f;       // +24 dB
+constexpr float levelBottomGap = 28.0f; // −24 dB, above the crossover frequencies
+constexpr float labelHeight = 14.0f;
+constexpr float labelBottomGap = 6.0f;
+constexpr float slopeButtonWidth = 26.0f;
+constexpr float slopeButtonHeight = 18.0f;
 constexpr float handleRadius = 5.0f;
 constexpr float crossoverHit = 5.0f;
 constexpr int spectrumStep = 3;
@@ -30,6 +32,29 @@ constexpr double analyserTopDb = 6.0, analyserBottomDb = -84.0;
 constexpr std::array<double, 6> gridHz { 50.0, 100.0, 500.0, 1000.0, 5000.0, 10000.0 };
 
 juce::String driveText (float db) { return "Drive " + format::number (db, 1) + " dB"; }
+
+juce::String slopeText (int slopeIndex)
+{
+    return juce::String (dsp::sat::crossoverSlopes[(size_t) juce::jlimit (0, (int) dsp::sat::crossoverSlopes.size() - 1, slopeIndex)])
+           + " dB/oct";
+}
+
+/** Two slopes crossing, steeper with the slope index (inspired by the crossover buttons of Saturn 2). */
+void drawSlopeIcon (juce::Graphics& g, juce::Rectangle<float> area, int slopeIndex, juce::Colour colour)
+{
+    static constexpr std::array<float, 4> spread { 0.95f, 0.62f, 0.38f, 0.18f };
+    const auto d = area.getWidth() * 0.5f * spread[(size_t) juce::jlimit (0, 3, slopeIndex)];
+    const auto cx = area.getCentreX();
+    juce::Path p;
+    p.startNewSubPath (area.getX(), area.getY());
+    p.lineTo (cx - d, area.getY());
+    p.lineTo (cx + d, area.getBottom());
+    p.startNewSubPath (area.getRight(), area.getY());
+    p.lineTo (cx + d, area.getY());
+    p.lineTo (cx - d, area.getBottom());
+    g.setColour (colour);
+    g.strokePath (p, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
 } // namespace
 
 SatDisplay::SatDisplay (SatController& c) : controller (c)
@@ -68,19 +93,35 @@ int SatDisplay::bandAt (juce::Point<float> position) const
     return controller.getNumBands() - 1;
 }
 
-juce::Rectangle<float> SatDisplay::crossoverPill (int crossover) const
+juce::Rectangle<float> SatDisplay::crossoverLabel (int crossover) const
 {
     const auto hz = controller.getCrossovers()[(size_t) crossover];
-    const auto width = textWidth (themeOf (*this).mono (10.0f), format::frequency (hz)) + 16.0f;
-    return juce::Rectangle<float> (width, pillHeight)
-        .withCentre ({ xForFrequency (hz), (float) getHeight() - pillBottomGap - pillHeight * 0.5f });
+    const auto x = xForFrequency (hz);
+    const auto width = std::ceil (textWidth (themeOf (*this).mono (10.0f), format::frequency (hz))) + 4.0f;
+    // Right of the line, or left of it near the right edge.
+    const auto left = x + 4.0f + width <= (float) getWidth() - 4.0f ? x + 4.0f : x - 4.0f - width;
+    return { left, (float) getHeight() - labelBottomGap - labelHeight, width, labelHeight };
+}
+
+juce::Rectangle<float> SatDisplay::slopeButton (int crossover) const
+{
+    const auto x = xForFrequency (controller.getCrossovers()[(size_t) crossover]);
+    return juce::Rectangle<float> (slopeButtonWidth, slopeButtonHeight).withCentre ({ x, yForLevel (0.0f) });
+}
+
+int SatDisplay::slopeButtonAt (juce::Point<float> position) const
+{
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+        if (slopeButton (j).expanded (2.0f).contains (position))
+            return j;
+    return -1;
 }
 
 int SatDisplay::crossoverAt (juce::Point<float> position) const
 {
-    // Pills first (they are wider than the lines), the nearest line otherwise.
+    // Frequencies first (they are wider than the lines), the nearest line otherwise.
     for (int j = 0; j < controller.getNumBands() - 1; ++j)
-        if (crossoverPill (j).expanded (2.0f).contains (position))
+        if (crossoverLabel (j).expanded (2.0f).contains (position))
             return j;
 
     auto best = -1;
@@ -143,6 +184,8 @@ void SatDisplay::refresh()
     state << controller.getNumBands() << '/' << controller.getSelectedBand() << '/' << (int) controller.getSoloMask();
     for (const auto hz : controller.getCrossovers())
         state << '/' << hz;
+    for (int j = 0; j < controller.getNumBands() - 1; ++j)
+        state << '/' << controller.getSlopeIndex (j);
     for (int b = 0; b < controller.getNumBands(); ++b)
     {
         const auto band = controller.getBand (b);
@@ -258,7 +301,7 @@ void SatDisplay::paint (juce::Graphics& g)
             }
         }
 
-        // Crossovers.
+        // Crossovers: the line, its slope button in the middle and its frequency at the bottom.
         const auto crossovers = controller.getCrossovers();
         for (int j = 0; j < count - 1; ++j)
         {
@@ -267,13 +310,19 @@ void SatDisplay::paint (juce::Graphics& g)
             g.setColour (active ? copper.brighter (0.3f) : copper);
             g.drawLine (x, 0.0f, x, height, active ? 2.0f : 1.5f);
 
+            const auto button = slopeButton (j);
+            const auto hot = j == hoveredSlope || j == slopeMenuCrossover;
+            g.setColour (hot ? c.elevatedHigh : c.elevated);
+            g.fillRoundedRectangle (button, 4.0f);
+            g.setColour (hot ? copper.brighter (0.3f) : copper);
+            g.drawRoundedRectangle (button.reduced (0.5f), 4.0f, 1.0f);
+            drawSlopeIcon (g, button.reduced (6.0f, 5.0f), controller.getSlopeIndex (j), hot ? c.textBright : c.textSecondary);
+
             if (typedCrossover == j && crossoverEditor != nullptr)
                 continue;
-            const auto pill = crossoverPill (j);
-            g.fillRoundedRectangle (pill, pillHeight * 0.5f);
-            g.setColour (c.onAccent);
+            g.setColour (active ? copper.brighter (0.4f) : copper.interpolatedWith (c.text, 0.25f));
             g.setFont (theme.mono (10.0f));
-            g.drawText (format::frequency (crossovers[(size_t) j]), pill, juce::Justification::centred, false);
+            g.drawText (format::frequency (crossovers[(size_t) j]), crossoverLabel (j), juce::Justification::centredLeft, false);
         }
     }
 
@@ -284,25 +333,25 @@ void SatDisplay::paint (juce::Graphics& g)
 void SatDisplay::resized()
 {
     if (crossoverEditor != nullptr && typedCrossover >= 0)
-        crossoverEditor->setBounds (crossoverPill (typedCrossover).expanded (10.0f, 3.0f).toNearestInt());
+        crossoverEditor->setBounds (crossoverLabel (typedCrossover).expanded (10.0f, 3.0f).toNearestInt());
 }
 
 //==============================================================================
 void SatDisplay::mouseMove (const juce::MouseEvent& e)
 {
-    const auto crossover = crossoverAt (e.position);
+    const auto slope = slopeButtonAt (e.position);
+    const auto crossover = slope >= 0 ? -1 : crossoverAt (e.position);
     const auto band = bandAt (e.position);
-    const auto overRemove = crossover < 0 && controller.canRemoveBand() && removeButton (band).expanded (2.0f).contains (e.position);
-    const auto overHandle = crossover < 0 && band == controller.getSelectedBand()
-                            && levelHandle (band).getDistanceFrom (e.position) <= handleRadius + 4.0f;
+    const auto overRemove = slope < 0 && crossover < 0 && controller.canRemoveBand()
+                            && removeButton (band).expanded (2.0f).contains (e.position);
 
-    setMouseCursor (crossover >= 0 ? juce::MouseCursor::LeftRightResizeCursor
-                    : overRemove   ? juce::MouseCursor::PointingHandCursor
-                                   : juce::MouseCursor::UpDownResizeCursor);
-    juce::ignoreUnused (overHandle);
+    setMouseCursor (slope >= 0 || overRemove ? juce::MouseCursor::PointingHandCursor
+                    : crossover >= 0         ? juce::MouseCursor::LeftRightResizeCursor
+                                             : juce::MouseCursor::UpDownResizeCursor);
 
-    if (crossover != hoveredCrossover || band != hoveredBand || overRemove != hoveringRemove)
+    if (slope != hoveredSlope || crossover != hoveredCrossover || band != hoveredBand || overRemove != hoveringRemove)
     {
+        hoveredSlope = slope;
         hoveredCrossover = crossover;
         hoveredBand = band;
         hoveringRemove = overRemove;
@@ -312,9 +361,23 @@ void SatDisplay::mouseMove (const juce::MouseEvent& e)
 
 void SatDisplay::mouseExit (const juce::MouseEvent&)
 {
-    hoveredCrossover = hoveredBand = -1;
+    hoveredCrossover = hoveredBand = hoveredSlope = -1;
     hoveringRemove = false;
     repaint();
+}
+
+juce::String SatDisplay::getTooltip()
+{
+    if (hoveredSlope >= 0 && hoveredSlope < controller.getNumBands() - 1)
+        return "Crossover " + juce::String (hoveredSlope + 1) + text (" \xc2\xb7 ") + slopeText (controller.getSlopeIndex (hoveredSlope))
+               + text ("\nPendiente del corte entre las bandas ") + juce::String (hoveredSlope + 1) + " y "
+               + juce::String (hoveredSlope + 2) + text (". Clic: elegirla; rueda: cambiarla. Con cualquier pendiente, las "
+                                                       "bandas sin procesar suman la se\xc3\xb1" "al original.");
+    if (hoveredCrossover >= 0 && hoveredCrossover < controller.getNumBands() - 1)
+        return "Crossover " + juce::String (hoveredCrossover + 1) + text (" \xc2\xb7 ")
+               + format::frequency (controller.getCrossovers()[(size_t) hoveredCrossover])
+               + text ("\nArrastra para moverlo; doble clic para escribir la frecuencia.");
+    return {};
 }
 
 void SatDisplay::mouseDown (const juce::MouseEvent& e)
@@ -324,12 +387,21 @@ void SatDisplay::mouseDown (const juce::MouseEvent& e)
 
     drag = Drag::none;
     dragTarget = -1;
+    pressedSlope = -1;
     lastDragY = dragStartY = e.position.y;
+
+    if (const auto slope = slopeButtonAt (e.position); slope >= 0)
+    {
+        pressedSlope = slope;
+        pressX = e.position.x;
+        return;
+    }
 
     if (const auto crossover = crossoverAt (e.position); crossover >= 0)
     {
         drag = Drag::crossover;
         dragTarget = crossover;
+        dragOffsetX = xForFrequency (controller.getCrossovers()[(size_t) crossover]) - e.position.x;
         controller.beginCrossoverGesture (crossover);
         repaint();
         return;
@@ -367,10 +439,20 @@ void SatDisplay::mouseDrag (const juce::MouseEvent& e)
 {
     const auto fine = e.mods.isCtrlDown() || e.mods.isCommandDown() || e.mods.isShiftDown();
 
+    // Dragging a slope button sideways moves its crossover, like the line.
+    if (pressedSlope >= 0 && std::abs (e.position.x - pressX) > 3.0f)
+    {
+        drag = Drag::crossover;
+        dragTarget = pressedSlope;
+        dragOffsetX = xForFrequency (controller.getCrossovers()[(size_t) pressedSlope]) - pressX;
+        pressedSlope = -1;
+        controller.beginCrossoverGesture (dragTarget);
+    }
+
     switch (drag)
     {
         case Drag::crossover:
-            controller.setCrossoverInGesture (dragTarget, frequencyForX (e.position.x));
+            controller.setCrossoverInGesture (dragTarget, frequencyForX (e.position.x + dragOffsetX));
             break;
 
         case Drag::drive:
@@ -400,6 +482,14 @@ void SatDisplay::mouseDrag (const juce::MouseEvent& e)
 
 void SatDisplay::mouseUp (const juce::MouseEvent&)
 {
+    if (pressedSlope >= 0)
+    {
+        const auto crossover = pressedSlope;
+        pressedSlope = -1;
+        openSlopeMenu (crossover);
+        return;
+    }
+
     switch (drag)
     {
         case Drag::crossover: controller.endCrossoverGesture (dragTarget); break;
@@ -414,12 +504,49 @@ void SatDisplay::mouseUp (const juce::MouseEvent&)
 
 void SatDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    for (int j = 0; j < controller.getNumBands() - 1; ++j)
-        if (crossoverPill (j).expanded (2.0f).contains (e.position))
-        {
-            beginTypingCrossover (j);
-            return;
-        }
+    if (slopeButtonAt (e.position) >= 0)
+        return;
+    if (const auto crossover = crossoverAt (e.position); crossover >= 0)
+        beginTypingCrossover (crossover);
+}
+
+void SatDisplay::stepSlope (int crossover, int steps)
+{
+    if (crossover < 0 || crossover >= controller.getNumBands() - 1 || steps == 0)
+        return;
+    controller.setSlopeIndex (crossover, controller.getSlopeIndex (crossover) + (steps > 0 ? 1 : -1));
+    repaint();
+}
+
+juce::PopupMenu SatDisplay::buildSlopeMenu (int crossover) const
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Crossover " + juce::String (crossover + 1));
+    const auto current = controller.getSlopeIndex (crossover);
+    for (int s = 0; s < (int) dsp::sat::crossoverSlopes.size(); ++s)
+        menu.addItem (s + 1, slopeText (s), true, s == current);
+    return menu;
+}
+
+void SatDisplay::handleSlopeMenuResult (int crossover, int result)
+{
+    slopeMenuCrossover = -1;
+    if (result >= 1 && result <= (int) dsp::sat::crossoverSlopes.size() && crossover < controller.getNumBands() - 1)
+        controller.setSlopeIndex (crossover, result - 1);
+    repaint();
+}
+
+void SatDisplay::openSlopeMenu (int crossover)
+{
+    slopeMenuCrossover = crossover;
+    repaint();
+    const auto area = localAreaToGlobal (slopeButton (crossover).toNearestInt());
+    buildSlopeMenu (crossover).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (area),
+                                              [safe = juce::Component::SafePointer<SatDisplay> (this), crossover] (int result)
+                                              {
+                                                  if (safe != nullptr)
+                                                      safe->handleSlopeMenuResult (crossover, result);
+                                              });
 }
 
 void SatDisplay::wheel (int band, float delta, bool fine)
@@ -437,6 +564,12 @@ void SatDisplay::wheel (int band, float delta, bool fine)
 void SatDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
 {
     const auto delta = details.isReversed ? -details.deltaY : details.deltaY;
+    if (const auto slope = slopeButtonAt (e.position); slope >= 0)
+    {
+        if (std::abs (delta) > 0.0f)
+            stepSlope (slope, delta > 0.0f ? 1 : -1);
+        return;
+    }
     wheel (bandAt (e.position), delta, e.mods.isShiftDown());
     repaint();
 }

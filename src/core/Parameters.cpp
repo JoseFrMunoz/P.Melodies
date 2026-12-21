@@ -134,6 +134,8 @@ juce::StringArray compressorIds()
 
 juce::String satCrossoverId (int crossover) { return "satX" + juce::String (crossover); }
 
+juce::String satCrossoverSlopeId (int crossover) { return satCrossoverId (crossover) + "Slope"; }
+
 juce::String satBandId (int band, SatField field)
 {
     static constexpr std::array<const char*, numSatFields> suffixes { "Style", "Drive", "Mix", "Fb", "FbFreq", "Dyn",
@@ -143,9 +145,12 @@ juce::String satBandId (int band, SatField field)
 
 juce::StringArray saturationIds()
 {
-    juce::StringArray ids { id::satBands, id::satSlope, id::satOversampling };
+    juce::StringArray ids { id::satBands, id::satOversampling };
     for (int j = 1; j <= sat::maxCrossovers; ++j)
+    {
         ids.add (satCrossoverId (j));
+        ids.add (satCrossoverSlopeId (j));
+    }
     for (int b = 0; b < sat::maxBands; ++b)
         for (int f = 0; f < numSatFields; ++f)
             ids.add (satBandId (b, (SatField) f));
@@ -356,15 +361,16 @@ Apvts::ParameterLayout createLayout()
 
         satGroup->addChild (
             std::make_unique<juce::AudioParameterChoice> (pid (id::satBands), prefix + "Bandas", satBandCountNames(), 0),
-            std::make_unique<juce::AudioParameterChoice> (pid (id::satSlope), prefix + "Pendiente de los crossovers",
-                                                          satSlopeNames(), dsp::sat::defaultSlopeIndex),
             std::make_unique<juce::AudioParameterChoice> (pid (id::satOversampling), prefix + "Oversampling",
                                                           satOversamplingNames(), 0));
 
         for (int j = 1; j <= sat::maxCrossovers; ++j)
             satGroup->addChild (makeFloat (satCrossoverId (j), prefix + "Crossover " + juce::String (j),
                                            logRange ((float) dsp::sat::minCrossoverHz, (float) dsp::sat::maxCrossoverHz),
-                                           sat::defaultCrossovers[(size_t) (j - 1)], "Hz", hertz, parseHertz));
+                                           sat::defaultCrossovers[(size_t) (j - 1)], "Hz", hertz, parseHertz),
+                                std::make_unique<juce::AudioParameterChoice> (
+                                    pid (satCrossoverSlopeId (j)), prefix + "Crossover " + juce::String (j) + text (" \xc2\xb7 Pendiente"),
+                                    satSlopeNames(), dsp::sat::defaultSlopeIndex));
 
         for (int b = 0; b < sat::maxBands; ++b)
         {
@@ -455,10 +461,12 @@ ParameterReader::ParameterReader (Apvts& state)
     comp.bell = { get (id::compScBellOn), get (id::compScBellFreq), nullptr, get (id::compScBellGain), get (id::compScBellQ) };
 
     sat.bands = get (id::satBands);
-    sat.slope = get (id::satSlope);
     sat.oversampling = get (id::satOversampling);
     for (int j = 0; j < sat::maxCrossovers; ++j)
+    {
         sat.crossovers[(size_t) j] = get (satCrossoverId (j + 1));
+        sat.slopes[(size_t) j] = get (satCrossoverSlopeId (j + 1));
+    }
     for (int b = 0; b < sat::maxBands; ++b)
         for (int f = 0; f < numSatFields; ++f)
             sat.band[(size_t) b].fields[(size_t) f] = get (satBandId (b, (SatField) f));
@@ -520,10 +528,12 @@ EngineParameters ParameterReader::read() const noexcept
 
     auto& s = p.modules.sat;
     s.numBands = choice (sat.bands, sat::maxBands) + 1;
-    s.slopeIndex = choice (sat.slope, (int) dsp::sat::crossoverSlopes.size());
     s.oversamplingIndex = choice (sat.oversampling, 4);
     for (size_t j = 0; j < (size_t) sat::maxCrossovers; ++j)
+    {
         s.crossovers[j] = sat.crossovers[j]->load();
+        s.slopeIndices[j] = choice (sat.slopes[j], (int) dsp::sat::crossoverSlopes.size());
+    }
     for (size_t b = 0; b < (size_t) sat::maxBands; ++b)
     {
         const auto& f = sat.band[b].fields;

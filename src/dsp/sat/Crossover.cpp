@@ -97,11 +97,22 @@ void CrossoverNetwork::prepare (double newSampleRate) noexcept
     reset();
 }
 
-void CrossoverNetwork::setStructure (int bands, int slope) noexcept
+void CrossoverNetwork::setStructure (int bands, const SlopeIndices& slopeIndices) noexcept
 {
     numBands = std::clamp (bands, 1, maxBands);
-    slopeIndex = std::clamp (slope, 0, (int) crossoverSlopes.size() - 1);
+    for (size_t j = 0; j < slopes.size(); ++j)
+        slopes[j] = std::clamp (slopeIndices[j], 0, (int) crossoverSlopes.size() - 1);
     reset();
+}
+
+bool CrossoverNetwork::isStructureDifferent (int bands, const SlopeIndices& slopeIndices) const noexcept
+{
+    if (std::clamp (bands, 1, maxBands) != numBands)
+        return true;
+    for (int j = 0; j < numBands - 1; ++j)
+        if (std::clamp (slopeIndices[(size_t) j], 0, (int) crossoverSlopes.size() - 1) != slopes[(size_t) j])
+            return true;
+    return false;
 }
 
 void CrossoverNetwork::setFrequencies (const std::array<double, maxCrossovers>& hz, bool jump) noexcept
@@ -172,7 +183,7 @@ void CrossoverNetwork::split (int crossover, State* s, double x, double& low, do
 {
     const auto& c = coefficients[(size_t) crossover];
 
-    switch (slopeIndex)
+    switch (slopes[(size_t) crossover])
     {
         case slope6:
             low = onePoleLowPass (c.onePole, s[0], x);
@@ -219,7 +230,7 @@ double CrossoverNetwork::allpass (int crossover, State* s, double x) const noexc
 {
     const auto& c = coefficients[(size_t) crossover];
 
-    switch (slopeIndex)
+    switch (slopes[(size_t) crossover])
     {
         case slope6:
             return x; // the two bands already sum to the input

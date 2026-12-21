@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 
 namespace pm::dsp::sat
 {
@@ -38,8 +39,11 @@ double crossoverLimit (double baseSampleRate) noexcept;
     - Each filter is a TPT state-variable section (Simper), in double precision so 20 Hz
       crossovers stay exact at 8x oversampling. The TPT sections are exact bilinear transforms of
       the analog sections, so the analog identities (LP² + HP² = allpass) also hold digitally.
+    - Each crossover has its own slope (P.P.'s review, 2026-12-21). The identities above hold
+      per crossover, so mixed slopes still sum flat: a band only needs the allpass of each
+      crossover above it, whatever that crossover's slope.
     - Moving a crossover glides its frequency over 20 ms (in octaves), recomputing the
-      coefficients every 16 samples. Changing the number of bands or the slope resets the state:
+      coefficients every 16 samples. Changing the number of bands or a slope resets the state:
       the module restarts its wet path for that (ModuleBase::needsCoreRestart()).
 
     No allocation: everything lives in fixed arrays.
@@ -53,8 +57,13 @@ public:
 
     void prepare (double sampleRate) noexcept;
 
-    /** Number of bands (1–6) and slope index (into crossoverSlopes). Resets the filter state. */
-    void setStructure (int numBands, int slopeIndex) noexcept;
+    using SlopeIndices = std::array<int, maxCrossovers>;
+
+    /** Number of bands (1–6) and the slope index (into crossoverSlopes) of each crossover. Resets the filter state. */
+    void setStructure (int numBands, const SlopeIndices& slopeIndices) noexcept;
+
+    /** True if setStructure() with these arguments would change anything (only the crossovers in use count). */
+    bool isStructureDifferent (int numBands, const SlopeIndices& slopeIndices) const noexcept;
 
     /**
         Crossover frequencies in Hz, lowest first (only the first numBands − 1 are used). They
@@ -71,7 +80,7 @@ public:
     void process (const float* const* input, int numChannels, float* const* outputs, int numSamples) noexcept;
 
     int getNumBands() const noexcept { return numBands; }
-    int getSlopeIndex() const noexcept { return slopeIndex; }
+    int getSlopeIndex (int crossover) const noexcept { return slopes[(std::size_t) crossover]; }
 
     /** Frequency a crossover is at right now (mid-glide). */
     double getCurrentFrequency (int crossover) const noexcept;
@@ -114,7 +123,7 @@ private:
 
     double sampleRate = 44100.0;
     int numBands = 1;
-    int slopeIndex = defaultSlopeIndex;
+    SlopeIndices slopes { defaultSlopeIndex, defaultSlopeIndex, defaultSlopeIndex, defaultSlopeIndex, defaultSlopeIndex };
 
     std::array<double, maxCrossovers> logFrequency {};
     std::array<double, maxCrossovers> logTarget {};

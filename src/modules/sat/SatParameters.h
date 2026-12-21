@@ -66,7 +66,9 @@ struct BandParameters
 struct Parameters
 {
     int numBands = 1;
-    int slopeIndex = dsp::sat::defaultSlopeIndex;
+    dsp::sat::CrossoverNetwork::SlopeIndices slopeIndices { dsp::sat::defaultSlopeIndex, dsp::sat::defaultSlopeIndex,
+                                                            dsp::sat::defaultSlopeIndex, dsp::sat::defaultSlopeIndex,
+                                                            dsp::sat::defaultSlopeIndex }; // one per crossover
     std::array<float, maxCrossovers> crossovers = defaultCrossovers;
     std::array<BandParameters, maxBands> bands {};
     int oversamplingIndex = 0;   // 0 = Off, 1 = 2x, 2 = 4x, 3 = 8x

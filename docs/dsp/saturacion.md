@@ -21,6 +21,7 @@ Todo el módulo funciona a la frecuencia de oversampling: su selector (Off, 2x, 
 - **Linkwitz-Riley.** Cada crossover es un par de filtros Butterworth al cuadrado: 12 dB/oct es LR2 (dos primeros órdenes), 24 dB/oct es LR4 y 48 dB/oct es LR8. En el punto de cruce cada lado está a −6 dB, y la suma de los dos lados es un pasa-todo: magnitud plana.
 - **6 dB/oct.** La banda baja es un pasa-bajos de primer orden y la alta es *x − baja*, así que las dos suman exactamente la entrada (−3 dB cada una en el cruce).
 - **Polaridad en LR2.** Con dos primeros órdenes, baja + alta tiene un notch en el cruce, y baja − alta es un pasa-todo. La banda alta se entrega invertida, así que siempre basta con sumar las bandas. Con los estilos asimétricos (Válvula, Amp), eso invierte en esas bandas la polaridad de los armónicos pares respecto a la fundamental. No se oye, porque la polaridad absoluta de una banda no es audible.
+- **Una pendiente por crossover** (revisión de P.P., 2026-12-21, como en Saturn 2). Cada crossover tiene su parámetro de pendiente (`satX1Slope` … `satX5Slope`) y su botón en mitad de su línea en la pantalla. Las identidades de arriba se cumplen crossover a crossover, así que mezclar pendientes sigue sumando plano: cada banda solo necesita el pasa-todo de cada crossover que tiene encima, sea cual sea su pendiente. La inversión de LR2 también encaja: si un crossover entrega invertido todo lo que tiene encima, la suma de arriba sale invertida entera y *baja − alta* sigue siendo su pasa-todo.
 - **Compensación de fase.** Las bandas se separan de abajo arriba: la banda *b* es la salida baja del crossover *b*, y el resto sigue subiendo. Cada banda pasa además por el pasa-todo de cada crossover que no ha cruzado: los que están por encima de ella. Así todas las bandas comparten la fase y su suma es el producto de todos los pasa-todo: magnitud plana (Lipshitz y Vanderkooy). Con *N* bandas son (N − 1)(N − 2)/2 pasa-todo.
   - LR4: el pasa-todo es una sección SVF, *x − 2k·BP*, con la misma *k* = √2.
   - LR8: son dos secciones, una por cada sección del Butterworth de 4.º orden.
@@ -28,9 +29,10 @@ Todo el módulo funciona a la frecuencia de oversampling: su selector (Off, 2x, 
 - **Filtros.** Secciones de estado variable TPT (Simper, 2013), en doble precisión para que un crossover a 20 Hz siga siendo exacto a 8x. Son la transformada bilineal exacta de las secciones analógicas, así que las identidades analógicas se cumplen también en digital: LP² + HP² = pasa-todo con LR4, y (s⁴ − √2 s² + 1)(s⁴ + √2 s² + 1) = s⁸ + 1 con LR8.
 - **Mover un crossover.** La frecuencia se desliza en octavas durante 20 ms y los coeficientes se recalculan cada 16 muestras. La suma sigue plana durante el movimiento.
 - **Límites.** Los crossovers van de 20 Hz a 20 kHz (por debajo de 0,45·fs a 44,1 kHz), separados al menos 1/3 de octava. El audio los ordena y separa siempre (`sanitiseCrossovers`), aunque la automatización los mande a cualquier sitio.
-- **Cambiar el número de bandas o la pendiente** cambia la estructura de filtros. La ruta procesada se reinicia como en un cambio de oversampling (`ModuleBase::needsCoreRestart`): fundido de 10 ms a la señal seca, reinicio, *pre-roll* y fundido de entrada. No hay clic, pero durante unos 25 ms se oye la señal sin saturar.
+- **Cambiar el número de bandas o la pendiente de un crossover en uso** cambia la estructura de filtros. La ruta procesada se reinicia como en un cambio de oversampling (`ModuleBase::needsCoreRestart`): fundido de 10 ms a la señal seca, reinicio, *pre-roll* y fundido de entrada. No hay clic, pero durante unos 25 ms se oye la señal sin saturar.
 - **Medido en los tests:**
   - con 1 a 6 bandas, las 4 pendientes y a 44,1, 48, 96 y 384 kHz, la suma de las bandas está a menos de 0,01 dB de 0 dB entre 20 Hz y 20 kHz;
+  - lo mismo con pendientes distintas en cada crossover (seis mezclas, de 2 a 6 bandas, a 44,1 y 96 kHz), y cada banda cae con la pendiente de su propio crossover;
   - cada lado está a −3,01 dB (6 dB/oct) o −6,02 dB (LR) en el cruce, con la caída teórica a dos octavas;
   - dos bandas vecinas suman plano entre sus crossovers exteriores;
   - un crossover que barre de 200 Hz a 1,5 kHz y vuelve deja un seno de 600 Hz con el mismo nivel (±0,1 dB) y sin saltos.
@@ -231,7 +233,7 @@ Medido en el Xeon de 2,1 GHz de la sesión de desarrollo. El plugin completo, es
 Texto para el futuro botón de información del módulo (§13, 2026-11-12).
 
 - **Bandas:** de 1 a 6. «+ Banda» divide la banda seleccionada por la mitad, y la nueva copia sus ajustes. Para quitar una, usa la × que aparece al pasar el cursor por su nombre, o la tecla Supr; la vecina ocupa su hueco. Con varias bandas a drive 0 el sonido no cambia.
-- **Crossovers:** se arrastran en la pantalla; con doble clic en su etiqueta se escribe la frecuencia. Siempre quedan al menos a 1/3 de octava. La pendiente (6, 12, 24 o 48 dB/oct) marca cuánto se solapan las bandas vecinas. Con cualquier pendiente, las bandas sin procesar suman la señal original.
+- **Crossovers:** se arrastran por su línea o por su frecuencia; con doble clic en ellos se escribe la frecuencia. Siempre quedan al menos a 1/3 de octava. Cada uno tiene su pendiente (6, 12, 24 o 48 dB/oct) en el botón de mitad de su línea: un clic las muestra y la rueda las recorre. La pendiente marca cuánto se solapan las dos bandas vecinas. Con cualquier pendiente, las bandas sin procesar suman la señal original.
 - **Estilo:** cada banda tiene uno de 15, en 6 familias:
   - *Cinta:* redondea los picos y quita algo de agudos al apretar.
   - *Válvula:* añade armónicos pares, cálidos.

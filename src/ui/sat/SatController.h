@@ -29,7 +29,8 @@ namespace pm::ui
     Bands are ordered by frequency: band b lies between crossovers b − 1 and b. Adding a band
     splits the selected one in its middle (in octaves) and the new upper half copies its settings;
     removing one lets its lower neighbour (or the upper one, for the first band) take its place.
-    The parameters of the bands above move with them, so each band keeps its settings.
+    The parameters of the bands above move with them, so each band keeps its settings and each
+    crossover its slope.
 */
 class SatController
 {
@@ -39,7 +40,10 @@ public:
     PMelodiesProcessor& getProcessor() noexcept { return processor; }
 
     int getNumBands() const;
-    int getSlopeIndex() const;
+
+    /** Slope of a crossover, as an index into dsp::sat::crossoverSlopes (each crossover has its own). */
+    int getSlopeIndex (int crossover) const;
+    void setSlopeIndex (int crossover, int slopeIndex);
     sat::BandParameters getBand (int band) const;
 
     /** Sample rate the audio runs at (48 kHz before the plugin is prepared). */
@@ -55,6 +59,7 @@ public:
 
     juce::RangedAudioParameter& parameter (int band, param::SatField field) const;
     juce::RangedAudioParameter& crossoverParameter (int crossover) const;
+    juce::RangedAudioParameter& slopeParameter (int crossover) const;
     float getValue (int band, param::SatField field) const;
 
     // Selection (always a valid band).

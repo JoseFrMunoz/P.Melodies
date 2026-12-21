@@ -28,10 +28,14 @@ int SatController::getNumBands() const
     return juce::jlimit (1, sat::maxBands, juce::roundToInt (valueOf (processor.getState().getParameter (param::id::satBands))) + 1);
 }
 
-int SatController::getSlopeIndex() const
+int SatController::getSlopeIndex (int crossover) const
 {
-    return juce::jlimit (0, (int) dsp::sat::crossoverSlopes.size() - 1,
-                         juce::roundToInt (valueOf (processor.getState().getParameter (param::id::satSlope))));
+    return juce::jlimit (0, (int) dsp::sat::crossoverSlopes.size() - 1, juce::roundToInt (valueOf (&slopeParameter (crossover))));
+}
+
+void SatController::setSlopeIndex (int crossover, int slopeIndex)
+{
+    setRaw (slopeParameter (crossover), (float) juce::jlimit (0, (int) dsp::sat::crossoverSlopes.size() - 1, slopeIndex));
 }
 
 sat::BandParameters SatController::getBand (int band) const
@@ -91,6 +95,13 @@ juce::RangedAudioParameter& SatController::parameter (int band, param::SatField 
 juce::RangedAudioParameter& SatController::crossoverParameter (int crossover) const
 {
     auto* p = processor.getState().getParameter (param::satCrossoverId (juce::jlimit (0, sat::maxCrossovers - 1, crossover) + 1));
+    jassert (p != nullptr);
+    return *p;
+}
+
+juce::RangedAudioParameter& SatController::slopeParameter (int crossover) const
+{
+    auto* p = processor.getState().getParameter (param::satCrossoverSlopeId (juce::jlimit (0, sat::maxCrossovers - 1, crossover) + 1));
     jassert (p != nullptr);
     return *p;
 }
@@ -204,14 +215,23 @@ int SatController::addBand()
     const auto crossovers = getCrossovers();
     const auto newCrossover = splitFrequency (lowerEdge (band), upperEdge (band));
     const auto soloMask = getSoloMask();
+    std::array<int, sat::maxCrossovers> slopes {};
+    for (int j = 0; j < sat::maxCrossovers; ++j)
+        slopes[(size_t) j] = getSlopeIndex (j);
 
     // The count first: the wet path restarts (fades out) while the rest moves.
     setRaw (*processor.getState().getParameter (param::id::satBands), (float) count); // index count = count + 1 bands
 
-    // Crossovers above the split move up one slot; the new one goes in the middle of the band.
+    // Crossovers above the split move up one slot, with their slopes; the new one goes in the
+    // middle of the band, with the slope of the crossover above it (or below, for the top band).
     for (int j = count - 1; j > band; --j)
+    {
         setRaw (crossoverParameter (j), (float) crossovers[(size_t) (j - 1)]);
+        setSlopeIndex (j, slopes[(size_t) (j - 1)]);
+    }
     setRaw (crossoverParameter (band), (float) newCrossover);
+    if (count > 1)
+        setSlopeIndex (band, slopes[(size_t) (band < count - 1 ? band : band - 1)]);
 
     // Bands above move up one slot; the new upper half copies the band it came from.
     for (int b = count; b > band; --b)
@@ -242,7 +262,10 @@ void SatController::removeBand (int band)
     // one below it (its lower crossover goes).
     const auto removedCrossover = band == 0 ? 0 : band - 1;
     for (int j = removedCrossover; j < count - 2; ++j)
+    {
         setRaw (crossoverParameter (j), (float) crossovers[(size_t) (j + 1)]);
+        setSlopeIndex (j, getSlopeIndex (j + 1));
+    }
 
     for (int b = band; b < count - 1; ++b)
         copyBand (b + 1, b);

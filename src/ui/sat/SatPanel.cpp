@@ -58,8 +58,8 @@ juce::String signedValue (float v, int decimals)
 
 juce::String hintText()
 {
-    return text ("Arrastra los crossovers para mover los cortes \xc2\xb7 arrastra arriba/abajo dentro de una banda para cambiar "
-                 "su drive");
+    return text ("Arrastra los crossovers para mover los cortes (su bot\xc3\xb3n cambia la pendiente) \xc2\xb7 arrastra "
+                 "arriba/abajo dentro de una banda para cambiar su drive");
 }
 } // namespace
 
@@ -131,7 +131,6 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
     : processor (p),
       controller (p),
       oversampling (param::satOversamplingNames()),
-      slope ({ "6", "12", "24", "48" }),
       addBand ("Banda"),
       display (controller),
       styleButton (std::make_unique<StyleButton>()),
@@ -140,16 +139,10 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
     setTitle (text ("Saturaci\xc3\xb3n multibanda"));
     auto& state = processor.getState();
 
-    // The header holds more than design 03 (the oversampling selector, §12): narrower segments.
-    oversampling.setCompact (true);
-    slope.setCompact (true);
     oversampling.attachTo (*state.getParameter (param::id::satOversampling));
     oversampling.setTooltip (text ("Oversampling\nProcesa la saturaci\xc3\xb3n a 2, 4 u 8 veces la frecuencia de muestreo para "
                                    "reducir el aliasing. Si la calidad global es mayor, manda la global. La latencia del "
                                    "plugin no cambia."));
-    slope.attachTo (*state.getParameter (param::id::satSlope));
-    slope.setTooltip (text ("Pendiente de los crossovers\nCu\xc3\xa1nto se solapan las bandas vecinas. Con cualquier "
-                            "pendiente, las bandas sin procesar suman la se\xc3\xb1" "al original."));
 
     addBand.setIcon (icons::Icon::plus);
     addBand.setTooltip (text ("A\xc3\xb1" "adir banda\nDivide la banda seleccionada por la mitad; la nueva copia sus "
@@ -170,7 +163,7 @@ SatPanel::SatPanel (PMelodiesProcessor& p)
 
     controller.onSelectionChanged = [this] { rebuildBandControls(); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &oversampling, &slope, &addBand, &display, styleButton.get(), &solo })
+    for (auto* c : std::initializer_list<juce::Component*> { &oversampling, &addBand, &display, styleButton.get(), &solo })
         addAndMakeVisible (c);
 
     rebuildBandControls();
@@ -308,10 +301,6 @@ void SatPanel::paint (juce::Graphics& g)
     g.drawText (subtitle(), header.withRight (oversamplingLabel.getX() - 8), juce::Justification::centredLeft, true);
     g.setFont (theme.label());
     g.drawText ("OVERSAMPLING", oversamplingLabel, juce::Justification::centredRight, false);
-    if (! slopeLabel.isEmpty())
-        g.drawText ("CROSSOVER", slopeLabel, juce::Justification::centredRight, false);
-    g.setFont (theme.mono (11.0f));
-    g.drawText ("dB/oct", slopeUnit, juce::Justification::centredLeft, false);
 
     // Band card.
     const auto cardBounds = card.toFloat().reduced (0.5f);
@@ -341,22 +330,10 @@ void SatPanel::resized()
         auto row = headerArea;
         const auto aw = addBand.getPreferredBounds().getWidth() + 12;
         addBand.setBounds (row.removeFromRight (aw).withSizeKeepingCentre (aw, 28));
-        row.removeFromRight (10);
-        slopeUnit = row.removeFromRight ((int) std::ceil (textWidth (theme.mono (11.0f), "dB/oct")) + 2);
-        row.removeFromRight (6);
-        const auto sw = slope.getPreferredBounds().getWidth();
-        slope.setBounds (row.removeFromRight (sw).withSizeKeepingCentre (sw, 25));
-        row.removeFromRight (8);
+        row.removeFromRight (14);
 
         const auto labelWidth = [&] (const char* s) { return (int) std::ceil (textWidth (theme.label(), s)) + 4; };
-        const auto titleRoom = 20 + (int) std::ceil (textWidth (theme.display (16.0f), text ("Saturaci\xc3\xb3n multibanda"))) + 10
-                               + (int) std::ceil (textWidth (theme.ui (12.0f), subtitle())) + 12;
         const auto ow = oversampling.getPreferredBounds().getWidth();
-        const auto needed = labelWidth ("CROSSOVER") + 16 + ow + 8 + labelWidth ("OVERSAMPLING");
-
-        // The CROSSOVER label goes when there is no room for it (the selector has a tooltip).
-        slopeLabel = row.getWidth() - titleRoom >= needed ? row.removeFromRight (labelWidth ("CROSSOVER")) : juce::Rectangle<int>();
-        row.removeFromRight (slopeLabel.isEmpty() ? 14 : 16);
         oversampling.setBounds (row.removeFromRight (ow).withSizeKeepingCentre (ow, 25));
         row.removeFromRight (8);
         oversamplingLabel = row.removeFromRight (labelWidth ("OVERSAMPLING"));

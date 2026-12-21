@@ -152,10 +152,12 @@ CpuResult measureSaturation (const std::string& name, int globalQuality, int ban
     prepareProcessor (processor, sampleRate, blockSize, 2);
     setParameter (processor, param::id::qualityRealtime, (float) globalQuality);
     setParameter (processor, param::id::satBands, (float) (bands - 1));
-    setParameter (processor, param::id::satSlope, (float) slope);
     setParameter (processor, param::id::satOversampling, (float) oversampling);
     for (int j = 0; j < bands - 1; ++j)
+    {
         setParameter (processor, param::satCrossoverId (j + 1), (float) (80.0 * std::pow (2.5, j)));
+        setParameter (processor, param::satCrossoverSlopeId (j + 1), (float) slope);
+    }
     for (int b = 0; b < bands; ++b)
     {
         using param::SatField;
