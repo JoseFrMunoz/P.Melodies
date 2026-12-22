@@ -100,9 +100,32 @@ bool isExcludedFromPresets (const juce::String& parameterId)
            || parameterId == id::bypass || parameterId == id::compare;
 }
 
+void migrateLegacyEqCharacter (juce::ValueTree& parent, const juce::Identifier& idProperty, const juce::Identifier& valueProperty)
+{
+    const auto legacy = parent.getChildWithProperty (idProperty, id::legacyEqCharacter);
+    if (! legacy.isValid())
+        return;
+
+    const auto value = legacy.getProperty (valueProperty);
+    for (int b = 0; b < eq::numBands; ++b)
+    {
+        const auto active = parent.getChildWithProperty (idProperty, eqBandId (b, EqField::active));
+        const auto characterId = eqBandId (b, EqField::character);
+        if (! active.isValid() || (double) active.getProperty (valueProperty, 0.0) < 0.5
+            || parent.getChildWithProperty (idProperty, characterId).isValid())
+            continue;
+
+        juce::ValueTree entry (legacy.getType());
+        entry.setProperty (idProperty, characterId, nullptr);
+        entry.setProperty (valueProperty, value, nullptr);
+        parent.appendChild (entry, nullptr);
+    }
+    parent.removeChild (legacy, nullptr);
+}
+
 juce::String eqBandId (int band, EqField field)
 {
-    static constexpr std::array<const char*, 7> suffixes { "On", "Type", "Freq", "Gain", "Q", "Slope", "Bypass" };
+    static constexpr std::array<const char*, 8> suffixes { "On", "Type", "Freq", "Gain", "Q", "Slope", "Bypass", "Character" };
     return "eqB" + juce::String (band + 1) + suffixes[(size_t) field];
 }
 
@@ -262,12 +285,10 @@ Apvts::ParameterLayout createLayout()
                        makeBool (id::saturationEnabled, text ("Saturaci\xc3\xb3n encendida"), true, "Encendida", "Apagada"),
                        makeBool (id::distortionEnabled, text ("Distorsi\xc3\xb3n encendida"), true, "Encendida", "Apagada"));
 
-    // EQ: eight band slots and the character (§4, §12). Frequency and Q use logarithmic ranges
-    // (logRange(): four significant digits, so projects reload exactly).
+    // EQ: eight band slots, each with its character (§4, §12). Frequency and Q use logarithmic
+    // ranges (logRange(): four significant digits, so projects reload exactly).
 
     auto eqGroup = std::make_unique<juce::AudioProcessorParameterGroup> ("eq", "EQ", " | ");
-    eqGroup->addChild (std::make_unique<juce::AudioParameterChoice> (pid (id::eqCharacter), text ("EQ \xc2\xb7 Car\xc3\xa1" "cter"),
-                                                                     eqCharacterNames(), 0));
     for (int b = 0; b < eq::numBands; ++b)
     {
         const auto prefix = text ("EQ \xc2\xb7 Banda ") + juce::String (b + 1) + text (" \xc2\xb7 ");
@@ -298,7 +319,9 @@ Apvts::ParameterLayout createLayout()
                                                          logRange ((float) dsp::eq::minQ, (float) dsp::eq::maxQ), 1.0f, quality),
             std::make_unique<juce::AudioParameterChoice> (pid (bandId (EqField::slope)),
                                                           prefix + "Pendiente", eqSlopeNames(), dsp::eq::defaultSlopeIndex),
-            makeBool (bandId (EqField::bypass), prefix + "Bypass", false, "Activado", "Desactivado"));
+            makeBool (bandId (EqField::bypass), prefix + "Bypass", false, "Activado", "Desactivado"),
+            std::make_unique<juce::AudioParameterChoice> (pid (bandId (EqField::character)),
+                                                          prefix + text ("Car\xc3\xa1" "cter"), eqCharacterNames(), 0));
     }
 
     // Compressor (§5, §12): neutral defaults, so it does nothing until the threshold goes down.
@@ -485,8 +508,8 @@ ParameterReader::ParameterReader (Apvts& state)
         band.q = field (EqField::q);
         band.slope = field (EqField::slope);
         band.bypass = field (EqField::bypass);
+        band.character = field (EqField::character);
     }
-    eqCharacter = get (id::eqCharacter);
 
     comp.style = get (id::compStyle);
     comp.threshold = get (id::compThreshold);
@@ -560,8 +583,8 @@ EngineParameters ParameterReader::read() const noexcept
         band.settings.gainDb = source.gain->load();
         band.settings.q = source.q->load();
         band.settings.slopeIndex = choice (source.slope, (int) dsp::eq::slopesDbPerOctave.size());
+        band.character = (eq::Character) choice (source.character, eq::numCharacters);
     }
-    p.modules.eq.character = (eq::Character) choice (eqCharacter, eq::numCharacters);
 
     auto& c = p.modules.comp;
     const auto numSlopes = (int) dsp::eq::slopesDbPerOctave.size();

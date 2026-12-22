@@ -55,6 +55,19 @@ Cada sección digital se ejecuta como un **SVF TPT** con la forma de Simper (201
 - **Estabilidad:** el filtro es estable si g > 0 y k > 0. Un test lo comprueba en todas las combinaciones extremas.
 - **Precisión:** el diseño se calcula en doble precisión y el proceso en `float`. A, B y C se calculan sin cancelaciones (con `expm1`), así que una banda de 10 Hz a 192 kHz sigue siendo exacta.
 
+## 4. Carácter por banda (Clean, Subtle, Warm)
+
+Desde la revisión de P.P. del 2026-12-22, cada banda tiene su carácter (antes era uno global, a la salida de todo el EQ). Está en `src/dsp/eq/EqCharacter.h`.
+
+- **Zona:** un SVF TPT de una sección (Simper) sobre la **salida** de la banda saca la parte del espectro que la banda toca: pasa-banda en su frecuencia y con su Q (campana, notch, pasa-banda), pasa-bajos o pasa-altos de 2.º orden (shelves; en el tilt, el lado que sube) y pasa-banda en el borde con la resonancia del corte (cortes). Al salir de la banda, un realce le da más nivel y un notch o un corte dejan poco que saturar.
+- **Residuo:** solo se suma la distorsión de la zona, `y = banda + cantidad · DC-block(DE(sat(d) − d))`, con `d = PE(zona)`. El resto del espectro no cambia y Clean es, bit a bit, la banda sin carácter.
+- **Curvas:** polinomios de orden bajo con límites suaves (pendiente 0 en los extremos). *Subtle*: cúbica (armónicos impares) con los graves +6 dB antes de la curva. *Warm*: asimétrica (sobre todo el 2.º armónico y algo del 3.º).
+- **Énfasis:** antes de la curva, un shelf de primer orden baja los agudos desde 2 kHz hasta −18 dB, y después se deshace. Los armónicos que caerían por encima de Nyquist (aliasing) nacen mucho más bajos, sin oversampling, así que el EQ sigue con latencia cero.
+- **Cantidad:** crece con el realce: 0 a 0 dB (o bajando), 1 a +6 dB o más; como la zona tiene más nivel con más realce, la saturación sigue creciendo por encima de +6 dB. Cortes, notch y pasa-banda: 0,5 fijo. La gráfica usa el mismo valor para teñir de rojo el relleno de la banda.
+- **Cambios suaves:** cambiar de carácter hace un fundido de 20 ms entre residuos; la zona y la cantidad se mueven en rampas lineales (en un cambio de forma, al ritmo del fundido entre formas).
+
+Medido (tests `[character]`, 48 kHz): con una campana de +6 dB, Q 1, a 1 kHz y un tono a −12 dBFS, Subtle da ≈ 1,0 % de THD (casi todo 3.º armónico) y Warm ≈ 3,0 % (sobre todo 2.º). Con +3 dB y +12 dB, menos y más. Un tono en la zona de otra banda con carácter apenas se colorea (más de 20 dB menos). Un tono de 10 kHz a −18 dBFS con +6 dB deja el aliasing más de 75 dB por debajo.
+
 ## Precisión medida (tests)
 
 Diferencia con el prototipo analógico, con bandas hasta fs/8 (6 kHz a 48 kHz) y las Q habituales de cada tipo. Es la misma a 44,1, 48, 96 y 192 kHz:
@@ -90,7 +103,7 @@ Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/m
   - *Tilt shelf:* inclina todo el espectro: más agudos y menos graves, o al revés.
 - **Solo:** escuchas solo la zona que toca la banda (en los cortes, lo que quitan). En el mini panel, mantenlo pulsado y arrastra a los lados para buscar por el espectro; al soltar, se apaga.
 - **Bypass y eliminar:** el bypass deja la banda sin efecto sin borrarla (también Alt+clic en su punto). La × o la tecla Supr la quitan.
-- **Carácter:** *Clean* es transparente; *Subtle* añade una saturación suave tipo transformador y *Warm*, una más marcada tipo válvula. A niveles normales es muy sutil.
+- **Carácter:** cada banda tiene el suyo. *Clean* es transparente; *Subtle* satura la zona de la banda con suavidad, tipo transformador, y *Warm*, más marcado, tipo válvula. Satura más cuanto más realza la banda (a 0 dB, nada); los cortes y el notch, solo un poco en su borde. El resto del espectro queda limpio.
 - **Analizador:** muestra el espectro de la entrada (Pre) o de la salida (Post) del EQ, o nada.
 - **Escala:** ±6, ±12 o ±30 dB en la gráfica. Si llevas una banda más allá, pasa sola a la siguiente.
 

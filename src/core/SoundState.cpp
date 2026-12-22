@@ -45,8 +45,16 @@ juce::ValueTree capture (PMelodiesProcessor& processor)
     return sound;
 }
 
-void apply (PMelodiesProcessor& processor, const juce::ValueTree& sound)
+juce::ValueTree upgraded (const juce::ValueTree& sound)
 {
+    auto copy = sound.createCopy();
+    param::migrateLegacyEqCharacter (copy, idProperty, valueProperty);
+    return copy;
+}
+
+void apply (PMelodiesProcessor& processor, const juce::ValueTree& original)
+{
+    const auto sound = upgraded (original);
     std::map<juce::String, float> values;
     for (const auto& entry : sound)
         if (entry.hasType (paramType))

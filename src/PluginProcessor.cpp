@@ -324,6 +324,9 @@ void PMelodiesProcessor::migrateState (juce::ValueTree& tree, const juce::AudioP
         }
     }
 
+    // 3 → 4: one EQ character for every band became one per band.
+    param::migrateLegacyEqCharacter (tree, idProperty, valueProperty);
+
     // Normalise the order: unknown modules are dropped and new ones added (chain::fromText).
     tree.setProperty (chainOrderProperty, chain::toText (chain::fromText (tree.getProperty (chainOrderProperty).toString())), nullptr);
 

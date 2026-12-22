@@ -153,7 +153,8 @@ Knob* EqBandPanel::getKnob (EqField field) const
         case EqField::slope:     return slope.get();
         case EqField::active:
         case EqField::type:
-        case EqField::bypass:    break;
+        case EqField::bypass:
+        case EqField::character: break;
     }
     return nullptr;
 }

@@ -33,7 +33,7 @@ ModuleHelp build (ModuleId id)
               { true, t ("Tilt shelf"), t ("inclina todo el espectro: m\xc3\xa1" "s agudos y menos graves, o al rev\xc3\xa9" "s.") },
               { false, t ("Solo"), t ("escuchas solo la zona que toca la banda (en los cortes, lo que quitan). En el mini panel, mantenlo pulsado y arrastra a los lados para buscar por el espectro; al soltar, se apaga.") },
               { false, t ("Bypass y eliminar"), t ("el bypass deja la banda sin efecto sin borrarla (tambi\xc3\xa9" "n Alt+clic en su punto). La \xc3\x97" " o la tecla Supr la quitan.") },
-              { false, t ("Car\xc3\xa1" "cter"), t ("Clean es transparente; Subtle a\xc3\xb1" "ade una saturaci\xc3\xb3" "n suave tipo transformador y Warm, una m\xc3\xa1" "s marcada tipo v\xc3\xa1" "lvula. A niveles normales es muy sutil.") },
+              { false, t ("Car\xc3\xa1" "cter"), t ("cada banda tiene el suyo. Clean es transparente; Subtle satura la zona de la banda con suavidad, tipo transformador, y Warm, m\xc3\xa1" "s marcado, tipo v\xc3\xa1" "lvula. Satura m\xc3\xa1" "s cuanto m\xc3\xa1" "s realza la banda (a 0 dB, nada); los cortes y el notch, solo un poco en su borde. El resto del espectro queda limpio.") },
               { false, t ("Analizador"), t ("muestra el espectro de la entrada (Pre) o de la salida (Post) del EQ, o nada.") },
               { false, t ("Escala"), t ("\xc2\xb1" "6, \xc2\xb1" "12 o \xc2\xb1" "30 dB en la gr\xc3\xa1" "fica. Si llevas una banda m\xc3\xa1" "s all\xc3\xa1" ", pasa sola a la siguiente.") } } };
         case ModuleId::compressor:

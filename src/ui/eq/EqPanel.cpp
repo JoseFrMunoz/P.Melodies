@@ -18,18 +18,12 @@ juce::String text (const char* utf8) { return juce::String (juce::CharPointer_UT
 
 EqPanel::EqPanel (PMelodiesProcessor& processor)
     : controller (processor),
-      character (param::eqCharacterNames()),
       analyser ({ "Pre", "Post", "Off" }),
       range ({ text ("\xc2\xb1" "6"), text ("\xc2\xb1" "12"), text ("\xc2\xb1" "30") }),
       graph (controller),
       bandPanel (controller)
 {
     setTitle ("EQ");
-
-    if (auto* p = processor.getState().getParameter (param::id::eqCharacter))
-        character.attachTo (*p);
-    character.setTooltip (text ("Car\xc3\xa1" "cter\nClean: transparente. Subtle: saturaci\xc3\xb3n suave tipo transformador. "
-                                "Warm: m\xc3\xa1s marcada, tipo v\xc3\xa1lvula. Muy sutil a niveles normales."));
 
     analyser.setSelectedIndex ((int) processor.getEqAnalyzer(), juce::dontSendNotification);
     analyser.onChange = [this] (int index) { controller.getProcessor().setEqAnalyzer ((PMelodiesProcessor::EqAnalyzer) index); };
@@ -48,7 +42,7 @@ EqPanel::EqPanel (PMelodiesProcessor& processor)
         graph.repaint();
     };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &character, &analyser, &range, &graph, &bandPanel })
+    for (auto* c : std::initializer_list<juce::Component*> { &analyser, &range, &graph, &bandPanel })
         addAndMakeVisible (c);
 
     refresh();
@@ -92,10 +86,9 @@ void EqPanel::paint (juce::Graphics& g)
     header.removeFromLeft (10 + infoButtonSpace); // the "i" of the module (ModulePanel)
     g.setColour (c.textMuted);
     g.setFont (theme.ui (12.0f));
-    g.drawText (subtitle(), header.withRight (characterLabel.getX() - 8), juce::Justification::centredLeft, true);
+    g.drawText (subtitle(), header.withRight (analyserLabel.getX() - 8), juce::Justification::centredLeft, true);
 
     g.setFont (theme.label());
-    g.drawText (text ("CAR\xc3\x81" "CTER"), characterLabel, juce::Justification::centredRight, false);
     g.drawText ("ANALIZADOR", analyserLabel, juce::Justification::centredRight, false);
 }
 
@@ -104,7 +97,7 @@ void EqPanel::resized()
     auto area = getLocalBounds().reduced (16, 12);
     headerArea = area.removeFromTop (28);
 
-    // Header, from the right: scale, analyser, character.
+    // Header, from the right: scale and analyser (the character is per band since 2026-12-22).
     auto row = headerArea;
     const auto place = [&row] (juce::Component& c)
     {
@@ -116,9 +109,6 @@ void EqPanel::resized()
     place (range);
     place (analyser);
     analyserLabel = row.removeFromRight ((int) std::ceil (textWidth (labelFont, "ANALIZADOR")) + 4);
-    row.removeFromRight (14);
-    place (character);
-    characterLabel = row.removeFromRight ((int) std::ceil (textWidth (labelFont, text ("CAR\xc3\x81" "CTER"))) + 4);
 
     area.removeFromTop (8);
     graph.setBounds (area.removeFromTop (graphHeight));

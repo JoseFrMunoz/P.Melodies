@@ -37,6 +37,7 @@ void Band::prepare (double newSampleRate) noexcept
     shapeFadeStep = (float) (1.0 / (shapeFadeSeconds * sampleRate));
     shapeWarmUpLength = juce::roundToInt (shapeWarmUpSeconds * sampleRate);
     glideLength = juce::jmax (1, juce::roundToInt (glideSeconds * sampleRate));
+    character.prepare (sampleRate);
     reset();
 }
 
@@ -48,9 +49,12 @@ void Band::reset() noexcept
     glideRemaining = 0;
     enable = enableTarget;
     shapeFade = 1.0f;
+    zoneHold = 0;
     for (auto& c : cascades)
         c.reset();
     designCurrent (true);
+    character.setZone (currentSettings(), 0);
+    character.reset();
     samplesToUpdate = 0;
 }
 
@@ -87,6 +91,14 @@ void Band::setTarget (const BandParameters& parameters) noexcept
     target = next;
     enableTarget = nextEnable;
 
+    if (character.isClean() && parameters.character != Character::clean)
+    {
+        // From Clean: start from rest at the current zone, then fade the residual in.
+        character.setZone (currentSettings(), 0);
+        character.reset();
+    }
+    character.setMode ((dsp::eq::EqCharacter::Mode) parameters.character);
+
     if (wasSilent)
     {
         // Nothing to glide from: start at the targets, from rest, and fade in.
@@ -113,6 +125,10 @@ void Band::setTarget (const BandParameters& parameters) noexcept
         designCurrent (true);
         shapeFade = 0.0f;
         shapeWarmUp = shapeWarmUpLength;
+
+        // The character's zone moves to the new shape's zone as slowly as the shapes crossfade.
+        zoneHold = shapeWarmUpLength + juce::roundToInt (shapeFadeSeconds * sampleRate);
+        character.setZone (currentSettings(), zoneHold);
         return;
     }
 
@@ -123,6 +139,7 @@ void Band::setTarget (const BandParameters& parameters) noexcept
         gainStep = (target.gainDb - gainDb) / glideLength;
         logQStep = (std::log (target.q) - logQ) / glideLength;
         glideRemaining = glideLength;
+        zoneHold = 0;
         dsp::eq::designBand (target, sampleRate, &choices);
     }
 }
@@ -161,6 +178,10 @@ void Band::process (float* const* channels, int numChannels, int numSamples) noe
                 advanceGlide (updateInterval);
                 designCurrent (false, updateInterval);
             }
+            if (zoneHold > 0)
+                zoneHold -= updateInterval;
+            else if (! character.isClean())
+                character.setZone (currentSettings(), updateInterval);
             samplesToUpdate = updateInterval;
         }
 
@@ -168,6 +189,7 @@ void Band::process (float* const* channels, int numChannels, int numSamples) noe
         auto& active = cascades[(size_t) activeCascade];
         auto& previous = cascades[(size_t) (1 - activeCascade)];
         const auto crossfading = shapeFade < 1.0f;
+        const auto coloured = ! character.isClean();
 
         for (int i = offset; i < offset + length; ++i)
         {
@@ -186,11 +208,16 @@ void Band::process (float* const* channels, int numChannels, int numSamples) noe
             }
             enable = ramp (enable, enableTarget, enableStep);
 
+            if (crossfading)
+                for (int ch = 0; ch < channelCount; ++ch)
+                    output[(size_t) ch] = old[(size_t) ch] + shapeFade * (output[(size_t) ch] - old[(size_t) ch]);
+            if (coloured)
+                character.processFrame (output.data(), channelCount);
+
             for (int ch = 0; ch < channelCount; ++ch)
             {
                 const auto c = (size_t) ch;
-                const auto y = crossfading ? old[c] + shapeFade * (output[c] - old[c]) : output[c];
-                channels[ch][i] = input[c] + enable * (y - input[c]);
+                channels[ch][i] = input[c] + enable * (output[c] - input[c]);
             }
         }
 
@@ -204,6 +231,7 @@ void Band::process (float* const* channels, int numChannels, int numSamples) noe
         {
             for (auto& c : cascades)
                 c.reset();
+            character.reset();
             return;
         }
     }
@@ -221,7 +249,7 @@ void EqModule::setParameters (const ModuleParameters& parameters) noexcept
 
 bool EqModule::isCoreNeutral() const noexcept
 {
-    if (! pending.isNeutral() || ! character.isClean() || soloWeight > 0.0f)
+    if (! pending.isNeutral() || soloWeight > 0.0f)
         return false;
     for (const auto& band : bands)
         if (band.isFading())
@@ -239,7 +267,6 @@ void EqModule::setCoreSampleRate (double newSampleRate) noexcept
 {
     sampleRate = newSampleRate;
     soloStep = (float) (1.0 / (soloFadeSeconds * sampleRate));
-    character.prepare (sampleRate);
     for (auto& band : bands)
         band.prepare (sampleRate);
     resetCore();
@@ -252,8 +279,6 @@ void EqModule::resetCore() noexcept
         bands[b].setTarget (pending.bands[b]);
         bands[b].reset();
     }
-    character.setMode ((dsp::eq::EqCharacter::Mode) pending.character);
-    character.reset();
     soloFilter.reset();
     soloBand = -1;
     soloWeight = 0.0f;
@@ -266,7 +291,6 @@ void EqModule::copyCoreStateFrom (const ModuleBase& other) noexcept
     if (auto* o = dynamic_cast<const EqModule*> (&other))
     {
         bands = o->bands;
-        character = o->character;
         soloFilter = o->soloFilter;
         soloChoices = o->soloChoices;
         soloBand = o->soloBand;
@@ -279,7 +303,6 @@ void EqModule::applyTargets() noexcept
 {
     for (size_t b = 0; b < bands.size(); ++b)
         bands[b].setTarget (pending.bands[b]);
-    character.setMode ((dsp::eq::EqCharacter::Mode) pending.character);
 }
 
 void EqModule::updateSolo (bool chooseAgain, int rampSamples) noexcept
@@ -326,9 +349,6 @@ void EqModule::processCore (juce::dsp::AudioBlock<float> block, const SidechainB
 
     for (auto& band : bands)
         band.process (channels.data(), channelCount, numSamples);
-
-    if (! character.isClean())
-        character.process (channels.data(), channelCount, numSamples);
 
     if (soloRunning)
     {

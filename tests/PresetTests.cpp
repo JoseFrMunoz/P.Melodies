@@ -300,3 +300,67 @@ TEST_CASE ("Import copies a preset into the user folder and loads it", "[preset]
     junk.replaceWithText ("<nothing/>");
     CHECK_FALSE (manager.importAndLoad (junk));
 }
+
+TEST_CASE ("Old projects and presets: the global EQ character becomes each band's character", "[preset][state][eq][character]")
+{
+    // Until 2026-12-22 the EQ had one "eqCharacter" for every band. Bands that exist take it;
+    // empty slots stay Clean (a new band is born Clean).
+    const auto bandCharacter = [] (PMelodiesProcessor& p, int band)
+    { return juce::roundToInt (valueOf (p, param::eqBandId (band, param::EqField::character).toRawUTF8())); };
+    const auto makeOld = [] (juce::ValueTree tree, const juce::Identifier& idProperty, const juce::Identifier& valueProperty)
+    {
+        for (int b = 0; b < eq::numBands; ++b)
+            tree.removeChild (tree.getChildWithProperty (idProperty, param::eqBandId (b, param::EqField::character)), nullptr);
+        auto type = tree.getChildWithProperty (idProperty, param::eqBandId (0, param::EqField::active)).getType();
+        juce::ValueTree legacy (type);
+        legacy.setProperty (idProperty, param::id::legacyEqCharacter, nullptr);
+        legacy.setProperty (valueProperty, 2.0, nullptr); // Warm
+        tree.appendChild (legacy, nullptr);
+        return tree;
+    };
+
+    PMelodiesProcessor source;
+    drag (source, param::eqBandId (0, param::EqField::active).toRawUTF8(), 1.0f);
+    drag (source, param::eqBandId (2, param::EqField::active).toRawUTF8(), 1.0f);
+
+    SECTION ("a project saved with state version 3")
+    {
+        auto tree = makeOld (source.getState().copyState(), "id", "value");
+        tree.setProperty (PMelodiesProcessor::stateVersionProperty, 3, nullptr);
+        juce::MemoryBlock data;
+        juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), data);
+
+        PMelodiesProcessor reopened;
+        reopened.setStateInformation (data.getData(), (int) data.getSize());
+        CHECK (bandCharacter (reopened, 0) == 2);
+        CHECK (bandCharacter (reopened, 1) == 0);
+        CHECK (bandCharacter (reopened, 2) == 2);
+
+        juce::MemoryBlock saved;
+        reopened.getStateInformation (saved);
+        const auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+        REQUIRE (xml != nullptr);
+        CHECK_FALSE (juce::ValueTree::fromXml (*xml).getChildWithProperty ("id", param::id::legacyEqCharacter).isValid());
+        CHECK ((int) juce::ValueTree::fromXml (*xml).getProperty (PMelodiesProcessor::stateVersionProperty) == PMelodiesProcessor::stateVersion);
+    }
+
+    SECTION ("a sound (A/B slot or preset) and the preset's modified mark")
+    {
+        const auto oldSound = makeOld (sound::capture (source), sound::idProperty, sound::valueProperty);
+        PMelodiesProcessor target;
+        sound::apply (target, oldSound);
+        CHECK (bandCharacter (target, 0) == 2);
+        CHECK (bandCharacter (target, 1) == 0);
+        CHECK (bandCharacter (target, 2) == 2);
+
+        // A preset file in the old format loads without the "modified" asterisk.
+        ScratchFolder folder, elsewhere;
+        const auto file = elsewhere.get().getChildFile ("Antiguo.pmpreset");
+        REQUIRE (presets::makePresetTree ("Antiguo", "Voz", oldSound).createXml()->writeTo (file));
+        PMelodiesProcessor q;
+        presets::Manager manager (q, folder.get());
+        REQUIRE (manager.importAndLoad (file));
+        CHECK (bandCharacter (q, 2) == 2);
+        CHECK_FALSE (manager.isModified());
+    }
+}

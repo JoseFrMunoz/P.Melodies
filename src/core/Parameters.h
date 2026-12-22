@@ -30,7 +30,9 @@ inline constexpr const char* compressorEnabled = "compressorEnabled";
 inline constexpr const char* saturationEnabled = "saturationEnabled";
 inline constexpr const char* distortionEnabled = "distortionEnabled";
 inline constexpr const char* bypass = "bypass";
-inline constexpr const char* eqCharacter = "eqCharacter";
+
+/** Global EQ character until 2026-12-22, now one per band (EqField::character). Only read to migrate old states. */
+inline constexpr const char* legacyEqCharacter = "eqCharacter";
 
 // Compressor (§5).
 inline constexpr const char* compStyle = "compStyle";
@@ -122,7 +124,8 @@ enum class EqField
     gain,
     q,
     slope,
-    bypass
+    bypass,
+    character
 };
 
 juce::String eqBandId (int band, EqField field);
@@ -157,6 +160,14 @@ const char* moduleEnabledId (ModuleId moduleId) noexcept;
 
 /** IDs that presets and A/B do not touch (§12: quality, clipper, bypass and comparison belong to the project). */
 bool isExcludedFromPresets (const juce::String& parameterId);
+
+/**
+    States and sounds saved before 2026-12-22 had one character for the whole EQ
+    (id::legacyEqCharacter). It becomes the character of every band that exists (eqB<n>On), unless
+    the band already has one, and the old entry is removed. `parent` holds one child per parameter
+    with the id and value in `idProperty` and `valueProperty` (a project state or a sound).
+*/
+void migrateLegacyEqCharacter (juce::ValueTree& parent, const juce::Identifier& idProperty, const juce::Identifier& valueProperty);
 
 /** Quality choices → oversampling factor index (0 = 1x … 4 = 16x). */
 inline constexpr std::array<int, 3> realtimeQualityFactorIndex { 0, 1, 2 }; // Off, 2x, 4x
@@ -198,9 +209,9 @@ private:
         std::atomic<float>* q = nullptr;
         std::atomic<float>* slope = nullptr;
         std::atomic<float>* bypass = nullptr;
+        std::atomic<float>* character = nullptr;
     };
     std::array<EqBand, eq::numBands> eqBands {};
-    std::atomic<float>* eqCharacter = nullptr;
 
     struct SidechainFilter
     {

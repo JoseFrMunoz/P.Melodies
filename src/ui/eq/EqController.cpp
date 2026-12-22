@@ -39,6 +39,7 @@ eq::BandParameters EqController::getBand (int index) const
     b.settings.gainDb = getValue (index, EqField::gain);
     b.settings.q = getValue (index, EqField::q);
     b.settings.slopeIndex = juce::jlimit (0, (int) dsp::eq::slopesDbPerOctave.size() - 1, juce::roundToInt (getValue (index, EqField::slope)));
+    b.character = (eq::Character) juce::jlimit (0, eq::numCharacters - 1, juce::roundToInt (getValue (index, EqField::character)));
     return b;
 }
 
@@ -115,6 +116,7 @@ int EqController::createBand (FilterType type, double hz, double gainDb)
     setValue (slot, EqField::q, 1.0f);
     setValue (slot, EqField::slope, (float) dsp::eq::defaultSlopeIndex);
     setValue (slot, EqField::bypass, 0.0f);
+    setValue (slot, EqField::character, (float) (int) eq::Character::clean); // a new band is born Clean (2026-12-22)
     setValue (slot, EqField::active, 1.0f);
 
     setSelectedBand (slot);

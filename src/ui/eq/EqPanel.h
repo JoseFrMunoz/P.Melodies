@@ -31,7 +31,6 @@ public:
     EqController& getController() noexcept { return controller; }
     EqGraph& getGraph() noexcept { return graph; }
     EqBandPanel& getBandPanel() noexcept { return bandPanel; }
-    SegmentedSelector& getCharacterSelector() noexcept { return character; }
     SegmentedSelector& getAnalyserSelector() noexcept { return analyser; }
     SegmentedSelector& getRangeSelector() noexcept { return range; }
 
@@ -43,10 +42,10 @@ public:
 
 private:
     EqController controller;
-    SegmentedSelector character, analyser, range;
+    SegmentedSelector analyser, range;
     EqGraph graph;
     EqBandPanel bandPanel;
-    juce::Rectangle<int> headerArea, characterLabel, analyserLabel;
+    juce::Rectangle<int> headerArea, analyserLabel;
     juce::String shownSubtitle;
 };
 

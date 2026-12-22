@@ -73,13 +73,13 @@ void refill (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>& sourc
         io.copyFrom (ch, 0, source, ch % source.getNumChannels(), 0, blockSize);
 }
 
-/** Plugin with the EQ at full load: eight bands (two 96 dB/oct cuts), Warm character. */
+/** Plugin with the EQ at full load: eight bands (two 96 dB/oct cuts), all Warm. */
 void loadEq (PMelodiesProcessor& processor)
 {
     using param::EqField;
-    setParameter (processor, param::id::eqCharacter, 2.0f);
     for (int b = 0; b < eq::numBands; ++b)
     {
+        setParameter (processor, param::eqBandId (b, EqField::character), 2.0f);
         setParameter (processor, param::eqBandId (b, EqField::active), 1.0f);
         setParameter (processor, param::eqBandId (b, EqField::type), (float) (b == 0 ? 3 : b == 7 ? 4 : 0));
         setParameter (processor, param::eqBandId (b, EqField::slope), 7.0f);

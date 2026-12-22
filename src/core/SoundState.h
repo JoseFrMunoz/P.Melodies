@@ -46,6 +46,9 @@ juce::ValueTree capture (PMelodiesProcessor& processor);
 */
 void apply (PMelodiesProcessor& processor, const juce::ValueTree& sound);
 
+/** A copy of `sound` in the current format (older files: see param::migrateLegacyEqCharacter()). */
+juce::ValueTree upgraded (const juce::ValueTree& sound);
+
 /** True when both trees describe the same sound (ignores the order of the entries). */
 bool isSameSound (const juce::ValueTree& a, const juce::ValueTree& b);
 

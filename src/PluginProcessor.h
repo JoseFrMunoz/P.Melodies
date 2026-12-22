@@ -30,8 +30,9 @@ public:
         Version of the saved-state format. Increase it and extend migrateState() when it changes.
         2: the chain order moved from the "chainOrder" parameter to the chainOrder property.
         3: the saturation's modulation ("SatModulation" child; absent in older states = none).
+        4: the EQ character is per band (eqB<n>Character); the global "eqCharacter" is migrated.
     */
-    static constexpr int stateVersion = 3;
+    static constexpr int stateVersion = 4;
 
     static inline const juce::Identifier stateType { "PMelodiesState" };
     static inline const juce::Identifier stateVersionProperty { "stateVersion" };

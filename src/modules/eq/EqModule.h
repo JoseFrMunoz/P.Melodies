@@ -25,6 +25,8 @@ namespace pm::eq
     - Changing its shape or slope changes the filter structure: the new filter starts from rest
       and runs unheard for 10 ms (its start-up transient), then the output crossfades from the
       old filter to the new one over 20 ms.
+    - Its character (Clean, Subtle or Warm) saturates the band's zone, after the filter
+      (dsp::eq::EqCharacter). Clean leaves the filter's output untouched.
     - Prepared to receive modulation later (§13, Volcano-style): the glide works on the target
       values, so a modulation offset can be added to them without touching the filter code.
 */
@@ -51,8 +53,11 @@ public:
     /** True while the band affects the output (on, or fading). */
     bool isRunning() const noexcept { return enable > 0.0f || enableTarget > 0.0f; }
 
-    /** True while the band is fading in or out, or crossfading between shapes. */
-    bool isFading() const noexcept { return ! juce::exactlyEqual (enable, enableTarget) || shapeFade < 1.0f; }
+    /** True while the band is fading in or out, or crossfading between shapes or characters. */
+    bool isFading() const noexcept
+    {
+        return ! juce::exactlyEqual (enable, enableTarget) || shapeFade < 1.0f || character.isFading();
+    }
 
     /** Settings the filter is at right now (mid-glide). */
     dsp::eq::BandSettings currentSettings() const noexcept;
@@ -81,12 +86,14 @@ private:
     int shapeWarmUp = 0;    // samples left before the crossfade starts
     int shapeWarmUpLength = 0;
     int samplesToUpdate = 0;
+
+    dsp::eq::EqCharacter character; // Subtle or Warm saturation of the band's zone
+    int zoneHold = 0;               // samples left of a slow zone change (new shape)
 };
 
 /**
-    The EQ module (§4): up to eight bands in series, then the character, with solo of one band.
-    Zero latency and no oversampling. When no band changes the sound and the character is Clean,
-    the module is neutral and ModuleBase passes the input through bit-exactly. It only becomes
+    The EQ module (§4): up to eight bands in series, each with its character, with solo of one
+    band. Zero latency and no oversampling. When no band changes the sound, the module is neutral and ModuleBase passes the input through bit-exactly. It only becomes
     neutral once its own fades have finished, so the output is already the input when ModuleBase
     stops computing it.
 */
@@ -113,7 +120,6 @@ private:
 
     Parameters pending;
     std::array<Band, numBands> bands;
-    dsp::eq::EqCharacter character;
 
     // Solo: the soloed band's region, from the EQ input, crossfaded with the normal output.
     dsp::eq::SvfCascade soloFilter;

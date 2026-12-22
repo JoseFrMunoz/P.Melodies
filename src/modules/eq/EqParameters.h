@@ -29,8 +29,12 @@ struct BandParameters
     bool active = false;   // the band exists (created in the display)
     bool bypassed = false; // Alt+click / Bypass button
     dsp::eq::BandSettings settings;
+    Character character = Character::clean; // per band since P.P.'s review of 2026-12-22
 
-    /** True when the band changes the sound: it exists, is not bypassed and is not a flat line. */
+    /**
+        True when the band changes the sound: it exists, is not bypassed and is not a flat line.
+        A flat band has no character either (dsp::eq::characterAmount() is 0 at 0 dB).
+    */
     bool isAudible() const noexcept
     {
         if (! active || bypassed)
@@ -43,12 +47,11 @@ struct BandParameters
 struct Parameters
 {
     std::array<BandParameters, numBands> bands {};
-    Character character = Character::clean;
     int soloBand = -1; // band heard in solo, -1 for none (interface state, not a plugin parameter)
 
     bool isNeutral() const noexcept
     {
-        if (character != Character::clean || (soloBand >= 0 && soloBand < numBands && bands[(size_t) soloBand].active))
+        if ((soloBand >= 0 && soloBand < numBands && bands[(size_t) soloBand].active))
             return false;
         for (const auto& band : bands)
             if (band.isAudible())

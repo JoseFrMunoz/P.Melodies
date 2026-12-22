@@ -92,8 +92,9 @@ Manager::Fingerprint Manager::fingerprintOfCurrent() const
     return f;
 }
 
-Manager::Fingerprint Manager::fingerprintOf (const juce::ValueTree& sound) const
+Manager::Fingerprint Manager::fingerprintOf (const juce::ValueTree& original) const
 {
+    const auto sound = sound::upgraded (original);
     std::map<juce::String, float> values;
     for (const auto& entry : sound)
         if (entry.hasType (sound::paramType))

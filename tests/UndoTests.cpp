@@ -72,16 +72,16 @@ TEST_CASE ("Sound state: capture and apply round trip, project-wide settings unt
     CHECK_FALSE (sound.getChildWithProperty (sound::idProperty, param::id::clipperCeiling).isValid());
 
     PMelodiesProcessor target;
-    setParameter (target, param::id::eqCharacter, 2.0f);     // not in the sound below: back to default
+    setParameter (target, param::eqBandId (0, param::EqField::character), 2.0f);     // not in the sound below: back to default
     setParameter (target, param::id::clipperCeiling, -2.0f); // project-wide: stays
     auto edited = sound.createCopy();
-    edited.removeChild (edited.getChildWithProperty (sound::idProperty, param::id::eqCharacter), nullptr);
+    edited.removeChild (edited.getChildWithProperty (sound::idProperty, param::eqBandId (0, param::EqField::character)), nullptr);
     sound::apply (target, edited);
 
     CHECK (valueOf (target, param::id::compThreshold) == Catch::Approx (-24.0f));
     CHECK (valueOf (target, param::id::distDrive) == Catch::Approx (18.0f));
     CHECK (valueOf (target, param::id::outputGain) == Catch::Approx (-3.0f));
-    CHECK (valueOf (target, param::id::eqCharacter) == 0.0f);
+    CHECK (valueOf (target, param::eqBandId (0, param::EqField::character).toRawUTF8()) == 0.0f);
     CHECK (valueOf (target, param::id::clipperCeiling) == Catch::Approx (-2.0f));
     CHECK (valueOf (target, param::id::qualityOffline) != Catch::Approx (3.0f));
     CHECK (target.getChainOrder() == source.getChainOrder());

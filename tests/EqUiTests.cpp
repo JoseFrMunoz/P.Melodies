@@ -825,13 +825,10 @@ TEST_CASE ("EQ band editor follows the selected band", "[ui][eq][phase1]")
     CHECK (panel.getBand() == -1);
 }
 
-TEST_CASE ("EQ header: character, analyser and scale; chain row shows the band count", "[ui][eq][phase1]")
+TEST_CASE ("EQ header: analyser and scale; chain row shows the band count", "[ui][eq][phase1]")
 {
     EqUi ui;
     auto& page = *ui.page;
-
-    page.getCharacterSelector().setSelectedIndex (2);
-    CHECK (param::ParameterReader (ui.processor.getState()).read().modules.eq.character == eq::Character::warm);
 
     page.getAnalyserSelector().setSelectedIndex (0);
     CHECK (ui.processor.getEqAnalyzer() == PMelodiesProcessor::EqAnalyzer::pre);
