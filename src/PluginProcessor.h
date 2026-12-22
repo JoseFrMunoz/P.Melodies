@@ -7,6 +7,7 @@
 #include "core/AudioEngine.h"
 #include "core/Parameters.h"
 #include "core/SatModulationStore.h"
+#include "core/UndoHistory.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -146,6 +147,9 @@ public:
     /** What the saturation's modulation is doing now (sources, destinations), for the interface. */
     sat::mod::Monitor& getSaturationMonitor() noexcept { return engine.getSaturationModulation(); }
 
+    /** Undo and redo (message thread; kept while the window is closed, not saved). */
+    UndoHistory& getHistory() noexcept { return history; }
+
     /** Reported latency in milliseconds, for the footer. */
     double getLatencyMilliseconds() const noexcept;
 
@@ -177,6 +181,7 @@ private:
     param::ParameterReader reader;
     AudioEngine engine;
     std::atomic<std::uint64_t> packedChainOrder { chain::pack (chain::defaultOrder()) };
+    UndoHistory history { *this }; // last: it listens to the parameters and the modulation
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PMelodiesProcessor)
 };

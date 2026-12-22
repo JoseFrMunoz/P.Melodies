@@ -112,6 +112,11 @@ Las peticiones que llegan durante el *pre-roll* reinician el cambio con el orden
   - De vuelta, el juego de módulos que se oye publica en atómicos (`sat::mod::Monitor`) el valor de cada fuente, su historia y dónde está cada destino modulado. La interfaz los lee a 30 Hz.
   - «Escuchar» (qué fuente se oye) es un atómico del procesador, como el solo: no se guarda.
 
+## Sonido, deshacer y rehacer (fase 5)
+
+- Un **sonido** (`core/SoundState`) es lo que guarda un preset y cada ranura A/B: todos los parámetros de los módulos, entrada, salida y mix global, el orden de la cadena y la modulación de la saturación. No incluye la calidad global, el clipper ni su techo ni el bypass del plugin (son del proyecto), ni el estado de la interfaz. Se guarda como XML legible con valores reales (`<Param id="compThreshold" value="-24"/>`); al aplicarlo, lo que falta vuelve a su valor por defecto, lo que se sale del rango se recorta y lo desconocido se ignora.
+- **Deshacer** (`core/UndoHistory`, una por instancia, en el procesador): hasta 100 pasos; no se guarda con el proyecto y se vacía al cargar uno. Un paso es todo lo que pasa entre pulsar y soltar el ratón (un arrastre, un clic que crea una banda y toca varios parámetros), un valor escrito, un reordenado, una edición de la modulación, una carga de preset o una copia A→B. Solo se comparan los parámetros que la interfaz ha tocado con un gesto, así que la automatización del host nunca se graba ni se deshace. Cada paso guarda solo lo que cambió (valor anterior y nuevo).
+
 ## Interfaz
 
 - `ui::Theme` contiene todos los colores, fuentes y medidas. Ningún componente tiene colores fijos: los lee del tema a través de `ui::LookAndFeel`, así que el tema se puede cambiar en caliente. Hay cuatro (fase 5): Oscuro (por defecto), Claro, Neón y Vintage. Los paneles que guardan un color de acento lo vuelven a leer en `lookAndFeelChanged()`, y un componente que aún no está dentro de la ventana usa el tema elegido por el usuario.

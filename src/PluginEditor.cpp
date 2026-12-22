@@ -62,7 +62,17 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
         return bands == 0 ? juce::String ("Sin bandas") : juce::String (bands) + (bands == 1 ? " banda" : " bandas");
     };
     chainPanel.setOrder (processor.getChainOrder());
-    chainPanel.onOrderChanged = [this] (const chain::Order& order) { processor.setChainOrder (order); };
+    chainPanel.onOrderChanged = [this] (const chain::Order& order)
+    {
+        processor.getHistory().aboutToChange();
+        processor.setChainOrder (order);
+    };
+
+    auto& history = processor.getHistory();
+    header.onUndo = [this] { processor.getHistory().undo(); };
+    header.onRedo = [this] { processor.getHistory().redo(); };
+    history.onChange = [this] { header.setUndoState (processor.getHistory().canUndo(), processor.getHistory().canRedo()); };
+    history.onChange();
 
     root.addAndMakeVisible (header);
     root.addAndMakeVisible (chainPanel);
@@ -82,6 +92,7 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
 PMelodiesEditor::~PMelodiesEditor()
 {
     stopTimer();
+    processor.getHistory().onChange = nullptr;
     ui::Preferences::get().removeListener (this);
     settings.reset();
     tooltips.reset();
@@ -181,6 +192,23 @@ bool PMelodiesEditor::keyPressed (const juce::KeyPress& key)
     {
         showSettings (false);
         return true;
+    }
+
+    // Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on macOS).
+    const auto mods = key.getModifiers();
+    if (mods.isCommandDown() && ! mods.isAltDown())
+    {
+        const auto code = juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
+        if (code == 'Z' && ! mods.isShiftDown())
+        {
+            processor.getHistory().undo();
+            return true;
+        }
+        if (code == 'Y' || (code == 'Z' && mods.isShiftDown()))
+        {
+            processor.getHistory().redo();
+            return true;
+        }
     }
     return false;
 }

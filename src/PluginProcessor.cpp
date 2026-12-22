@@ -233,6 +233,10 @@ void PMelodiesProcessor::setStateInformation (const void* data, int sizeInBytes)
     migrateState (tree, *this);
     state.replaceState (tree);
     applyEqAnalyzer();
+
+    // A project (re)loaded: the steps before it no longer apply.
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        history.clear();
 }
 
 void PMelodiesProcessor::migrateState (juce::ValueTree& tree, const juce::AudioProcessor& processor)

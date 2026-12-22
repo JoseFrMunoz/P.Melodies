@@ -54,6 +54,9 @@ public:
     /** Called after every change, whatever its origin (message thread). */
     std::function<void()> onChange;
 
+    /** Called before every edit() (an edit from the interface): the undo history opens a step. */
+    std::function<void()> beforeEdit;
+
     /** Tree ↔ settings, for the store and the tests. */
     static sat::mod::Settings fromTree (const juce::ValueTree& tree);
     static juce::ValueTree toTree (const sat::mod::Settings& settings);

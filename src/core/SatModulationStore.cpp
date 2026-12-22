@@ -297,6 +297,8 @@ void SatModulationStore::set (const Settings& settings)
 
 void SatModulationStore::edit (const std::function<void (Settings&)>& change)
 {
+    if (beforeEdit)
+        beforeEdit();
     auto settings = current;
     change (settings);
     set (settings);

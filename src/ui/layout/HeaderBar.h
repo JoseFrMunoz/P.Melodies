@@ -25,6 +25,10 @@ public:
 
     std::function<void()> onSettingsClicked;
     std::function<void (juce::Component& button)> onThemeClicked;
+    std::function<void()> onUndo, onRedo;
+
+    /** Undo and redo are dimmed when there is nothing to undo or redo. */
+    void setUndoState (bool canUndo, bool canRedo);
 
     void setSettingsOpen (bool isOpen) { settings.setActive (isOpen); }
 

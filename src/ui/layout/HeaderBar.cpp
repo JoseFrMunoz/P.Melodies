@@ -16,13 +16,13 @@ HeaderBar::HeaderBar()
     presetMenu.setDisplayText ("Init / ", "Por defecto");
 
     for (auto* c : std::initializer_list<juce::Component*> { &previousPreset, &presetMenu, &nextPreset, &savePreset,
-                                                              &abSelector, &copyAToB, &undo, &redo })
+                                                              &abSelector, &copyAToB })
     {
         c->setEnabled (false);
         addAndMakeVisible (c);
     }
 
-    for (auto* b : { &previousPreset, &nextPreset, &savePreset, &copyAToB, &undo, &redo })
+    for (auto* b : { &previousPreset, &nextPreset, &savePreset, &copyAToB })
         b->setTooltip (b->getTitle() + "\n" + comingLaterText());
     presetMenu.setTooltip ("Presets\n" + comingLaterText());
     abSelector.setTooltip (juce::String (juce::CharPointer_UTF8 ("Comparaci\xc3\xb3n A/B\n")) + comingLaterText());
@@ -42,6 +42,20 @@ HeaderBar::HeaderBar()
             onThemeClicked (themeButton);
     };
     addAndMakeVisible (themeButton);
+
+    undo.setTooltip ("Deshacer\nCtrl+Z. Hasta 100 pasos; cada gesto es un paso.");
+    redo.setTooltip (juce::String (juce::CharPointer_UTF8 ("Rehacer\nCtrl+Y o Ctrl+May\xc3\xbas+Z.")));
+    undo.onClick = [this] { if (onUndo) onUndo(); };
+    redo.onClick = [this] { if (onRedo) onRedo(); };
+    addAndMakeVisible (undo);
+    addAndMakeVisible (redo);
+    setUndoState (false, false);
+}
+
+void HeaderBar::setUndoState (bool canUndo, bool canRedo)
+{
+    undo.setEnabled (canUndo);
+    redo.setEnabled (canRedo);
 }
 
 juce::PopupMenu HeaderBar::makeThemeMenu (ThemeId current, std::function<void (ThemeId)> onChosen)
