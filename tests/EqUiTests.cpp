@@ -907,3 +907,64 @@ TEST_CASE ("Spectrum analyser: level of a tone, display tilt, and the feed from 
     runProcessor (processor, makeSine (2, 4800, binHz, 48000.0, 0.25f), blockSizes (4800, 512));
     CHECK (tap.getNumReady() == 0);
 }
+
+TEST_CASE ("EQ band character: buttons in the mini panel and the editor, new bands Clean, red tint", "[ui][eq][character]")
+{
+    EqUi ui;
+    auto& g = ui.graph();
+    auto& c = ui.controller();
+    auto& popup = g.getPopup();
+    const auto band = c.createBand (FilterType::bell, 1000.0, 6.0);
+    CHECK (c.getBand (band).character == eq::Character::clean); // born Clean
+    g.mouseMove (mouseEvent (g, g.pointForBand (band), juce::ModifierKeys()));
+    REQUIRE (popup.isVisible());
+
+    // The mini panel: a click moves to the next character, and the engine reads it.
+    auto& small = popup.getCharacterButton();
+    CHECK_FALSE (small.getWantsKeyboardFocus()); // the space bar keeps reaching FL Studio
+    CHECK (small.getCharacter() == eq::Character::clean);
+    small.clicked();
+    CHECK (c.getBand (band).character == eq::Character::subtle);
+    small.clicked();
+    CHECK (c.getBand (band).character == eq::Character::warm);
+    CHECK (param::ParameterReader (ui.processor.getState()).read().modules.eq.bands[(size_t) band].character == eq::Character::warm);
+
+    // The editor follows it (and changes made from the host), and changes it too.
+    c.setSelectedBand (band);
+    ui.page->refresh();
+    auto& editorButton = ui.bandPanel().getCharacterButton();
+    CHECK (editorButton.isVisible());
+    CHECK (editorButton.getCharacter() == eq::Character::warm);
+    editorButton.clicked();
+    CHECK (c.getBand (band).character == eq::Character::clean);
+    c.setCharacter (band, eq::Character::subtle);
+    ui.page->refresh();
+    CHECK (editorButton.getCharacter() == eq::Character::subtle);
+    CHECK (editorButton.getBounds().getRight() <= ui.bandPanel().getSoloButton().getX()); // no overlap
+
+    // Deleting a Warm band and creating another in its slot: the new one is Clean.
+    c.setCharacter (band, eq::Character::warm);
+    c.deleteBand (band);
+    const auto again = c.createBand (FilterType::bell, 500.0, 3.0);
+    CHECK (again == band);
+    CHECK (c.getBand (again).character == eq::Character::clean);
+
+    // Red tint: none in Clean, at 0 dB or cutting; more with boost; Warm stronger than Subtle.
+    const auto tint = [] (eq::Character character, FilterType type, double gainDb)
+    {
+        eq::BandParameters b;
+        b.active = true;
+        b.character = character;
+        b.settings.type = type;
+        b.settings.gainDb = gainDb;
+        return ui::characterTint (b);
+    };
+    CHECK (tint (eq::Character::clean, FilterType::bell, 12.0) == 0.0f);
+    CHECK (tint (eq::Character::warm, FilterType::bell, 0.0) == 0.0f);
+    CHECK (tint (eq::Character::warm, FilterType::bell, -6.0) == 0.0f);
+    CHECK (tint (eq::Character::warm, FilterType::bell, 3.0) < tint (eq::Character::warm, FilterType::bell, 6.0));
+    CHECK (tint (eq::Character::warm, FilterType::bell, 6.0) < tint (eq::Character::warm, FilterType::bell, 18.0));
+    CHECK (tint (eq::Character::subtle, FilterType::bell, 6.0) < tint (eq::Character::warm, FilterType::bell, 6.0));
+    CHECK (tint (eq::Character::warm, FilterType::lowCut, 0.0) > 0.0f);
+    CHECK (tint (eq::Character::warm, FilterType::lowCut, 0.0) < tint (eq::Character::warm, FilterType::bell, 6.0));
+}

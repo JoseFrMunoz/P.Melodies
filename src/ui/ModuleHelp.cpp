@@ -23,7 +23,7 @@ ModuleHelp build (ModuleId id)
                      {
               { false, t ("Crear una banda"), t ("doble clic en un hueco de la gr\xc3\xa1" "fica. Nace en ese punto: campana en el centro, shelf o corte cerca de los extremos y notch si haces clic abajo del todo.") },
               { false, t ("Mover una banda"), t ("arrastra su punto: a los lados cambia la frecuencia y arriba o abajo, la ganancia. Con Ctrl, en pasos finos. La rueda cambia la Q (en los cortes, la pendiente; con Ctrl, la Q; con May\xc3\xba" "s, en pasos finos).") },
-              { false, t ("Mini panel"), t ("al pasar el rat\xc3\xb3" "n por una banda aparece encima, con su forma, el solo, el bypass y la \xc3\x97" ". Doble clic en el punto para escribir los valores. Abajo, el editor de la banda seleccionada tiene los mismos controles con knobs.") },
+              { false, t ("Mini panel"), t ("al pasar el rat\xc3\xb3" "n por una banda aparece encima, con su forma, su car\xc3\xa1" "cter, el solo, el bypass y la \xc3\x97" ". Doble clic en el punto para escribir los valores. Abajo, el editor de la banda seleccionada tiene los mismos controles con knobs.") },
               { false, t ("Formas"), t ("") },
               { true, t ("Campana"), t ("sube o baja una zona alrededor de la frecuencia; la Q marca lo ancha que es.") },
               { true, t ("Shelf grave y Shelf agudo"), t ("sube o baja todo lo que queda por debajo o por encima.") },
@@ -33,7 +33,7 @@ ModuleHelp build (ModuleId id)
               { true, t ("Tilt shelf"), t ("inclina todo el espectro: m\xc3\xa1" "s agudos y menos graves, o al rev\xc3\xa9" "s.") },
               { false, t ("Solo"), t ("escuchas solo la zona que toca la banda (en los cortes, lo que quitan). En el mini panel, mantenlo pulsado y arrastra a los lados para buscar por el espectro; al soltar, se apaga.") },
               { false, t ("Bypass y eliminar"), t ("el bypass deja la banda sin efecto sin borrarla (tambi\xc3\xa9" "n Alt+clic en su punto). La \xc3\x97" " o la tecla Supr la quitan.") },
-              { false, t ("Car\xc3\xa1" "cter"), t ("cada banda tiene el suyo. Clean es transparente; Subtle satura la zona de la banda con suavidad, tipo transformador, y Warm, m\xc3\xa1" "s marcado, tipo v\xc3\xa1" "lvula. Satura m\xc3\xa1" "s cuanto m\xc3\xa1" "s realza la banda (a 0 dB, nada); los cortes y el notch, solo un poco en su borde. El resto del espectro queda limpio.") },
+              { false, t ("Car\xc3\xa1" "cter"), t ("cada banda tiene el suyo; un clic en su bot\xc3\xb3" "n pasa de Clean a Subtle y a Warm. Una banda nueva nace en Clean. Clean es transparente; Subtle satura la zona de la banda con suavidad, tipo transformador, y Warm, m\xc3\xa1" "s marcado, tipo v\xc3\xa1" "lvula. Satura m\xc3\xa1" "s cuanto m\xc3\xa1" "s realza la banda (a 0 dB, nada); los cortes y el notch, solo un poco en su borde. El resto del espectro queda limpio. En la gr\xc3\xa1" "fica, la zona que satura se ti\xc3\xb1" "e de rojo: suave en Subtle, intenso en Warm.") },
               { false, t ("Analizador"), t ("muestra el espectro de la entrada (Pre) o de la salida (Post) del EQ, o nada.") },
               { false, t ("Escala"), t ("\xc2\xb1" "6, \xc2\xb1" "12 o \xc2\xb1" "30 dB en la gr\xc3\xa1" "fica. Si llevas una banda m\xc3\xa1" "s all\xc3\xa1" ", pasa sola a la siguiente.") } } };
         case ModuleId::compressor:

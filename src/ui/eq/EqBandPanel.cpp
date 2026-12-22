@@ -5,6 +5,7 @@
 #include "ui/eq/EqBandPanel.h"
 
 #include "core/ValueFormat.h"
+#include "dsp/eq/EqCharacter.h"
 #include "ui/theme/LookAndFeel.h"
 
 namespace pm::ui
@@ -112,6 +113,90 @@ std::unique_ptr<juce::AccessibilityHandler> ShapeSelector::createAccessibilityHa
 }
 
 //==============================================================================
+CharacterButton::CharacterButton() : juce::Button (juce::String (juce::CharPointer_UTF8 ("Car\xc3\xa1" "cter")))
+{
+    setWantsKeyboardFocus (false); // the space bar must keep reaching FL Studio
+    setMouseClickGrabsKeyboardFocus (false);
+    setTooltip (pm::ui::text ("Car\xc3\xa1" "cter de la banda\nClic: Clean, Subtle, Warm. Subtle satura su zona con suavidad (tipo "
+                      "transformador) y Warm, m\xc3\xa1s (tipo v\xc3\xa1lvula); m\xc3\xa1s cuanto m\xc3\xa1s realza. "
+                      "Clean: transparente."));
+    setCharacter (eq::Character::clean);
+}
+
+void CharacterButton::setCharacter (eq::Character newCharacter)
+{
+    if (newCharacter == character && getTitle().contains (param::eqCharacterNames()[(int) character]))
+        return;
+    character = newCharacter;
+    setTitle (pm::ui::text ("Car\xc3\xa1" "cter: ") + param::eqCharacterNames()[(int) character]);
+    repaint();
+}
+
+int CharacterButton::preferredWidth (const Theme& theme)
+{
+    auto widest = 0.0f;
+    for (const auto& name : param::eqCharacterNames())
+        widest = juce::jmax (widest, textWidth (theme.ui (11.5f, Weight::medium), name));
+    return 8 + 8 + 5 + (int) std::ceil (widest) + 9;
+}
+
+void CharacterButton::clicked()
+{
+    const auto next = (eq::Character) (((int) character + 1) % eq::numCharacters);
+    setCharacter (next);
+    if (onChange)
+        onChange (next);
+}
+
+void CharacterButton::paintButton (juce::Graphics& g, bool isMouseOver, bool)
+{
+    const auto& theme = themeOf (*this);
+    const auto& c = theme.colours;
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const auto strength = character == eq::Character::warm ? 1.0f : character == eq::Character::subtle ? 0.5f : 0.0f;
+    const auto alpha = isEnabled() ? 1.0f : 0.45f;
+
+    g.setColour ((strength > 0.0f ? c.heat.withAlpha (0.12f + 0.2f * strength) : (isMouseOver ? c.elevatedHigh : c.background))
+                     .withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour ((strength > 0.0f ? c.heat.withAlpha (0.5f + 0.5f * strength) : (isMouseOver ? c.borderHover : c.border))
+                     .withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, 6.0f, 1.0f);
+
+    // A dot (empty for Clean, half or full red), then the name.
+    auto area = getLocalBounds().toFloat().withTrimmedLeft (8.0f);
+    const auto dot = area.removeFromLeft (8.0f).withSizeKeepingCentre (8.0f, 8.0f);
+    if (strength > 0.0f)
+    {
+        g.setColour (c.heat.withAlpha ((0.55f + 0.45f * strength) * alpha));
+        g.fillEllipse (dot);
+    }
+    else
+    {
+        g.setColour (c.textMuted.withMultipliedAlpha (alpha));
+        g.drawEllipse (dot.reduced (0.5f), 1.0f);
+    }
+    area.removeFromLeft (5.0f);
+    g.setColour ((strength > 0.0f ? c.text : c.textSecondary).withMultipliedAlpha (alpha));
+    g.setFont (theme.ui (11.5f, Weight::medium));
+    g.drawText (param::eqCharacterNames()[(int) character], area, juce::Justification::centredLeft, false);
+}
+
+float characterTint (const eq::BandParameters& band) noexcept
+{
+    if (! band.active || band.bypassed || band.character == eq::Character::clean)
+        return 0.0f;
+    // The amount the engine uses (full at +6 dB), then a little more up to +18 dB, where the
+    // zone has much more level and saturates much more.
+    const auto amount = dsp::eq::characterAmount (band.settings);
+    const auto extra = dsp::eq::usesGain (band.settings.type)
+                           ? juce::jlimit (0.0, 1.0, (std::abs (band.settings.gainDb) - 6.0) / 12.0)
+                           : 0.0;
+    const auto mode = band.character == eq::Character::warm ? 1.0 : 0.5;
+    return (float) (mode * amount * (1.0 + 0.5 * extra));
+}
+
+//==============================================================================
 EqBandPanel::EqBandPanel (EqController& c)
     : controller (c), solo ("Solo"), bypass ("Bypass"), remove ("Eliminar banda", icons::Icon::trash, 16.0f)
 {
@@ -128,6 +213,13 @@ EqBandPanel::EqBandPanel (EqController& c)
     solo.setTooltip (text ("Solo\nEscucha solo la zona que toca esta banda (en los cortes, lo que quitan)."));
     solo.onClick = [this] { controller.setSoloBand (solo.getToggleState() ? band : -1); };
 
+    character.onChange = [this] (eq::Character next)
+    {
+        if (band >= 0)
+            controller.setCharacter (band, next);
+        repaint (characterLabel);
+    };
+
     bypass.setTooltip (text ("Bypass de la banda\nLa deja sin efecto sin borrarla (tambi\xc3\xa9n Alt+clic en su punto)."));
     remove.setTooltip (text ("Eliminar banda\nTambi\xc3\xa9n con la tecla Supr."));
     remove.onClick = [this]
@@ -137,7 +229,7 @@ EqBandPanel::EqBandPanel (EqController& c)
         refresh();
     };
 
-    for (auto* comp : std::initializer_list<juce::Component*> { &shapes, &solo, &bypass, &remove })
+    for (auto* comp : std::initializer_list<juce::Component*> { &shapes, &character, &solo, &bypass, &remove })
         addChildComponent (comp);
 
     refresh();
@@ -178,6 +270,7 @@ void EqBandPanel::refresh()
         repaint (titleArea);
     }
     updateEnablement();
+    character.setCharacter (b.character);
     solo.setToggleState (controller.getSoloBand() == band, juce::dontSendNotification);
 }
 
@@ -193,7 +286,7 @@ void EqBandPanel::rebuild()
     shownType = -1;
 
     const auto visible = band >= 0;
-    for (auto* comp : std::initializer_list<juce::Component*> { &shapes, &solo, &bypass, &remove })
+    for (auto* comp : std::initializer_list<juce::Component*> { &shapes, &character, &solo, &bypass, &remove })
         comp->setVisible (visible);
 
     if (visible)
@@ -289,6 +382,11 @@ void EqBandPanel::paint (juce::Graphics& g)
 
     g.setColour (c.border);
     g.fillRect (separator);
+
+    // "CARÁCTER" under its button, like the knobs' names.
+    g.setColour (c.textMuted);
+    g.setFont (theme.label());
+    g.drawText (text ("CAR\xc3\x81" "CTER"), characterLabel, juce::Justification::centredTop, false);
 }
 
 void EqBandPanel::resized()
@@ -304,29 +402,38 @@ void EqBandPanel::resized()
     left.removeFromTop (8);
     shapes.setBounds (left.removeFromTop (shapeSize.getHeight()));
 
-    area.removeFromLeft (14);
+    area.removeFromLeft (10);
     separator = area.removeFromLeft (1);
-    area.removeFromLeft (14);
+    area.removeFromLeft (10);
 
     // Right: delete, then Solo over Bypass.
     remove.setBounds (area.removeFromRight (28).withSizeKeepingCentre (28, 28));
-    area.removeFromRight (14);
+    area.removeFromRight (10);
     auto buttons = area.removeFromRight (64).withSizeKeepingCentre (64, 2 * 28 + 6);
     solo.setBounds (buttons.removeFromTop (28));
     buttons.removeFromTop (6);
     bypass.setBounds (buttons.removeFromTop (28));
 
-    // Knobs, left to right.
+    // Knobs, left to right, then the character: its button level with the knobs, its name
+    // level with theirs.
     if (frequency != nullptr)
     {
         const auto knobSize = frequency->getPreferredBounds();
+        const auto buttonWidth = CharacterButton::preferredWidth (themeOf (*this));
+        const auto columnWidth = juce::jmax (buttonWidth, 64);
+        const auto knobWidth = juce::jlimit (60, juce::jmax (knobSize.getWidth(), 76), (area.getWidth() - columnWidth - 4 * 4) / 4);
         auto x = area.getX();
+        juce::Rectangle<int> knobBounds;
         for (auto* knob : { frequency.get(), gain.get(), q.get(), slope.get() })
         {
-            const auto width = juce::jmax (knobSize.getWidth(), 76);
-            knob->setBounds (juce::Rectangle<int> (x, area.getY(), width, area.getHeight()).withSizeKeepingCentre (width, knobSize.getHeight()));
-            x += width + 6;
+            knobBounds = juce::Rectangle<int> (x, area.getY(), knobWidth, area.getHeight()).withSizeKeepingCentre (knobWidth, knobSize.getHeight());
+            knob->setBounds (knobBounds);
+            x += knobWidth + 4;
         }
+        const auto width = buttonWidth;
+        auto column = juce::Rectangle<int> (x, knobBounds.getY(), columnWidth, knobBounds.getHeight());
+        characterLabel = column.removeFromBottom (14);
+        character.setBounds (column.withSizeKeepingCentre (width, 26).translated (0, -6));
     }
 }
 

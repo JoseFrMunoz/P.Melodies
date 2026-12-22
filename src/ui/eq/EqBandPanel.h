@@ -7,6 +7,7 @@
 #include "ui/components/Buttons.h"
 #include "ui/components/Knob.h"
 #include "ui/eq/EqController.h"
+#include "ui/theme/Theme.h"
 
 #include <array>
 #include <memory>
@@ -47,9 +48,38 @@ private:
 };
 
 /**
+    Character of a band (Clean, Subtle or Warm; P.P., 2026-12-22). A click moves to the next one
+    (Clean, Subtle, Warm, Clean…), so it fits in the mini panel. Subtle and Warm show in red,
+    softer and stronger, like the zone in the graph.
+*/
+class CharacterButton final : public juce::Button
+{
+public:
+    CharacterButton();
+
+    void setCharacter (eq::Character character);
+    eq::Character getCharacter() const noexcept { return character; }
+
+    /** Called with the next character on a click. */
+    std::function<void (eq::Character)> onChange;
+
+    /** Width for the longest name at this theme's font. */
+    static int preferredWidth (const Theme& theme);
+
+    void paintButton (juce::Graphics&, bool isMouseOver, bool isButtonDown) override;
+    void clicked() override;
+
+private:
+    eq::Character character = eq::Character::clean;
+};
+
+/** Strength of a band's red tint, from 0 (Clean or no saturation) to about 1.5 (Warm, strong boost). */
+float characterTint (const eq::BandParameters& band) noexcept;
+
+/**
     Editor of the selected band, under the display (design 01): number and name, shape, the
-    frequency, gain, Q and slope knobs (those that do not apply are disabled), Solo, Bypass and
-    delete. With no band selected it shows how to create one.
+    frequency, gain, Q and slope knobs (those that do not apply are disabled), the character,
+    Solo, Bypass and delete. With no band selected it shows how to create one.
 */
 class EqBandPanel final : public juce::Component
 {
@@ -64,6 +94,7 @@ public:
     Knob* getKnob (param::EqField field) const;
     ShapeSelector& getShapeSelector() noexcept { return shapes; }
     PillButton& getSoloButton() noexcept { return solo; }
+    CharacterButton& getCharacterButton() noexcept { return character; }
     PillButton& getBypassButton() noexcept { return bypass; }
     IconButton& getDeleteButton() noexcept { return remove; }
 
@@ -81,6 +112,8 @@ private:
 
     ShapeSelector shapes;
     std::unique_ptr<Knob> frequency, gain, q, slope;
+    CharacterButton character;
+    juce::Rectangle<int> characterLabel;
     PillButton solo, bypass;
     IconButton remove;
     juce::Rectangle<int> titleArea, separator;

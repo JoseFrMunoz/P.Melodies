@@ -56,6 +56,7 @@ public:
     void deleteBand (int index);
     void setBypassed (int index, bool bypassed);
     void setType (int index, dsp::eq::FilterType type);
+    void setCharacter (int index, eq::Character character);
 
     /** Sets one value as a complete gesture. */
     void setValue (int index, param::EqField field, float value);

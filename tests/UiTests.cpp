@@ -509,13 +509,16 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
     {
         auto& eqPanel = pm.getModulePanel().getEqPanel();
         auto& controller = eqPanel.getController();
-        controller.createBand (dsp::eq::FilterType::lowCut, 32.0, 0.0);
-        controller.createBand (dsp::eq::FilterType::bell, 110.0, 4.5);
+        const auto cut = controller.createBand (dsp::eq::FilterType::lowCut, 32.0, 0.0);
+        const auto body = controller.createBand (dsp::eq::FilterType::bell, 110.0, 4.5);
+        controller.setCharacter (cut, eq::Character::subtle); // their zones redden (2026-12-22)
+        controller.setCharacter (body, eq::Character::warm);
         const auto bell = controller.createBand (dsp::eq::FilterType::bell, 400.0, -4.0);
         controller.setValue (bell, param::EqField::q, 2.5f);
         const auto bypassed = controller.createBand (dsp::eq::FilterType::bell, 2000.0, 0.0);
         controller.setBypassed (bypassed, true);
-        controller.createBand (dsp::eq::FilterType::highShelf, 8000.0, 3.0);
+        const auto air = controller.createBand (dsp::eq::FilterType::highShelf, 8000.0, 3.0);
+        controller.setCharacter (air, eq::Character::subtle);
         controller.setSelectedBand (bell);
         runProcessor (processor, makeNoise (2, 48000, 0.2f), blockSizes (48000, 512));
         eqPanel.refresh();
@@ -534,6 +537,16 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
         eqPanel.refresh();
         savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "01c-eq-solo");
         graph.endSolo();
+
+        // The Warm bell at 110 Hz selected and held: its character in the mini panel and the editor.
+        controller.setSelectedBand (body);
+        eqPanel.refresh();
+        display.beginDrag (body, display.pointForBand (body));
+        display.updatePopup();
+        savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "01d-eq-caracter");
+        display.endDrag();
+        controller.setSelectedBand (bell);
+        eqPanel.refresh();
     }
 
     // Compressor page as in design 02: Bus, compressing a pulsing signal, with auto-gain.

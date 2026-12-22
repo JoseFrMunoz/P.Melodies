@@ -110,6 +110,7 @@ Theme makeDark()
     c.accentHover = hex (0xE8CB6A);
     c.onAccent = hex (0x06070A);
     c.danger = hex (0xE5484D);
+    c.heat = hex (0xF0453A);
     c.knobCapHover = hex (0x2A2D36);
     c.knobCapBorderHover = hex (0x464A55);
     c.backdrop = juce::Colour (0x99000000);
@@ -165,6 +166,7 @@ Theme makeLight()
     c.accentHover = hex (0x00715C);
     c.onAccent = hex (0xFFFFFF);
     c.danger = hex (0xD92D20);
+    c.heat = hex (0xD92D20);
     c.knobCapHover = hex (0xDDE1E7);
     c.knobCapBorderHover = hex (0x9CA3AE);
     c.backdrop = juce::Colour (0x5915181D);
@@ -207,6 +209,7 @@ Theme makeNeon()
     c.accentHover = hex (0xFF7FE3);
     c.onAccent = hex (0x1A0526);
     c.danger = hex (0xFF4D6A);
+    c.heat = hex (0xFF4D4D);
     c.knobCapHover = hex (0x3A2168);
     c.knobCapBorderHover = hex (0x6A48A8);
     c.backdrop = juce::Colour (0x99050210);
@@ -249,6 +252,7 @@ Theme makeVintage()
     c.accentHover = hex (0xEDA85C);
     c.onAccent = hex (0x22180C);
     c.danger = hex (0xE0533D);
+    c.heat = hex (0xE0533D);
     c.knobCapHover = hex (0x54463A);
     c.knobCapBorderHover = hex (0x8A7458);
     c.backdrop = juce::Colour (0x99110C07);

@@ -93,7 +93,7 @@ Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/m
 
 - **Crear una banda:** doble clic en un hueco de la gráfica. Nace en ese punto: campana en el centro, shelf o corte cerca de los extremos y notch si haces clic abajo del todo.
 - **Mover una banda:** arrastra su punto: a los lados cambia la frecuencia y arriba o abajo, la ganancia. Con Ctrl, en pasos finos. La rueda cambia la Q (en los cortes, la pendiente; con Ctrl, la Q; con Mayús, en pasos finos).
-- **Mini panel:** al pasar el ratón por una banda aparece encima, con su forma, el solo, el bypass y la ×. Doble clic en el punto para escribir los valores. Abajo, el editor de la banda seleccionada tiene los mismos controles con knobs.
+- **Mini panel:** al pasar el ratón por una banda aparece encima, con su forma, su carácter, el solo, el bypass y la ×. Doble clic en el punto para escribir los valores. Abajo, el editor de la banda seleccionada tiene los mismos controles con knobs.
 - **Formas:**
   - *Campana:* sube o baja una zona alrededor de la frecuencia; la Q marca lo ancha que es.
   - *Shelf grave y Shelf agudo:* sube o baja todo lo que queda por debajo o por encima.
@@ -103,7 +103,7 @@ Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/m
   - *Tilt shelf:* inclina todo el espectro: más agudos y menos graves, o al revés.
 - **Solo:** escuchas solo la zona que toca la banda (en los cortes, lo que quitan). En el mini panel, mantenlo pulsado y arrastra a los lados para buscar por el espectro; al soltar, se apaga.
 - **Bypass y eliminar:** el bypass deja la banda sin efecto sin borrarla (también Alt+clic en su punto). La × o la tecla Supr la quitan.
-- **Carácter:** cada banda tiene el suyo. *Clean* es transparente; *Subtle* satura la zona de la banda con suavidad, tipo transformador, y *Warm*, más marcado, tipo válvula. Satura más cuanto más realza la banda (a 0 dB, nada); los cortes y el notch, solo un poco en su borde. El resto del espectro queda limpio.
+- **Carácter:** cada banda tiene el suyo; un clic en su botón pasa de *Clean* a *Subtle* y a *Warm*. Una banda nueva nace en Clean. *Clean* es transparente; *Subtle* satura la zona de la banda con suavidad, tipo transformador, y *Warm*, más marcado, tipo válvula. Satura más cuanto más realza la banda (a 0 dB, nada); los cortes y el notch, solo un poco en su borde. El resto del espectro queda limpio. En la gráfica, la zona que satura se tiñe de rojo: suave en Subtle, intenso en Warm.
 - **Analizador:** muestra el espectro de la entrada (Pre) o de la salida (Post) del EQ, o nada.
 - **Escala:** ±6, ±12 o ±30 dB en la gráfica. Si llevas una banda más allá, pasa sola a la siguiente.
 

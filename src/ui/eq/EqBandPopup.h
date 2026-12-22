@@ -19,11 +19,12 @@ class EqGraph;
 /**
     Mini panel of the selected band, floating next to its point (P.P.'s review of phase 1, §12).
 
-        [bypass] [3 ⌒ Campana ⌄]        [solo] [×]
+        [bypass] [3 ⌒ Campana ⌄] [● Warm]   [solo] [×]
         400 Hz                            G5 +35
         −4,0 dB                           Q 2,50
 
     - Bypass, delete, and the shape button, which opens a row with the eight shapes.
+    - The character (Clean, Subtle, Warm): a click moves to the next one (2026-12-22).
     - Solo while the headphones are held (the graph moves the frequency while they are dragged).
     - Values: frequency with its note (FL Studio numbering), gain (slope in the cuts) and Q.
       Double click: type them. The wheel over the panel works as over the point.
@@ -76,6 +77,7 @@ public:
     juce::Button& getShapeButton() noexcept;
     juce::Component& getSoloButton() noexcept;
     IconButton& getDeleteButton() noexcept { return remove; }
+    CharacterButton& getCharacterButton() noexcept { return character; }
     ShapeSelector& getShapeRow() noexcept { return shapeRow; }
 
     static constexpr int minCardWidth = 196;
@@ -104,6 +106,7 @@ private:
 
     IconButton bypass;
     std::unique_ptr<ShapeButton> shape;
+    CharacterButton character;
     std::unique_ptr<SoloButton> solo;
     IconButton remove;
     ShapeSelector shapeRow;

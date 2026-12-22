@@ -223,6 +223,13 @@ EqBandPopup::EqBandPopup (EqGraph& g, EqController& c)
         graph.bandsChanged();
     };
 
+    character.onChange = [this] (eq::Character next)
+    {
+        if (band >= 0)
+            controller.setCharacter (band, next);
+        graph.bandsChanged();
+    };
+
     shapeRow.onChange = [this] (int type)
     {
         if (band >= 0)
@@ -231,7 +238,7 @@ EqBandPopup::EqBandPopup (EqGraph& g, EqController& c)
         graph.bandsChanged();
     };
 
-    for (auto* comp : std::initializer_list<juce::Component*> { &bypass, shape.get(), solo.get(), &remove, &shapeRow })
+    for (auto* comp : std::initializer_list<juce::Component*> { &bypass, shape.get(), &character, solo.get(), &remove, &shapeRow })
     {
         dontTakeFocus (*comp);
         addAndMakeVisible (comp);
@@ -352,12 +359,15 @@ void EqBandPopup::refreshContent()
     bypass.setIconColour (bypassed ? c.textDim : colour);
     bypass.setTitle (bypassed ? utf8Text ("Activar la banda") : utf8Text ("Bypass de la banda"));
     shape->set (band + 1, (int) s.type, colour, bypassed, shapeRowOpen);
+    character.setCharacter (b.character);
+    character.setEnabled (! bypassed);
     solo->set (band, colour, controller.getSoloBand() == band);
     shapeRow.setSelected ((int) s.type);
     shapeRow.setAccentColour (colour);
 
     // Card width: wide enough for the longest shape name.
-    const auto row = padding + rowHeight + 4 + shape->preferredWidth (theme) + 10 + rowHeight + 4 + rowHeight + padding;
+    const auto row = padding + rowHeight + 4 + shape->preferredWidth (theme) + 4 + CharacterButton::preferredWidth (theme) + 10
+                     + rowHeight + 4 + rowHeight + padding;
     cardArea.setSize (juce::jmax (minCardWidth, row), cardHeight);
     repaint();
 }
@@ -409,6 +419,8 @@ void EqBandPopup::layout()
     top.removeFromRight (4);
     solo->setBounds (top.removeFromRight (rowHeight));
     shape->setBounds (top.removeFromLeft (shape->preferredWidth (themeOf (*this))));
+    top.removeFromLeft (4);
+    character.setBounds (top.removeFromLeft (CharacterButton::preferredWidth (themeOf (*this))));
 
     if (shapeRowOpen)
         shapeRow.setBounds (row.translated (-origin.x, -origin.y).toNearestInt());

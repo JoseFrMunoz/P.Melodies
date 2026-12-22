@@ -38,6 +38,7 @@ struct Palette
     juce::Colour accentHover;
     juce::Colour onAccent;       // text on an accent background
     juce::Colour danger;         // clip indicator
+    juce::Colour heat;           // EQ band character: the red tint of a saturating zone (2026-12-22)
     juce::Colour knobCapHover;
     juce::Colour knobCapBorderHover;
     juce::Colour backdrop;       // dims the window behind overlays

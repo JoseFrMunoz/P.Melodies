@@ -517,7 +517,8 @@ void EqGraph::refresh()
         if (band.active != cached.active || band.bypassed != cached.bypassed || band.settings.type != cached.settings.type
             || ! juce::exactlyEqual (band.settings.frequency, cached.settings.frequency)
             || ! juce::exactlyEqual (band.settings.gainDb, cached.settings.gainDb)
-            || ! juce::exactlyEqual (band.settings.q, cached.settings.q) || band.settings.slopeIndex != cached.settings.slopeIndex)
+            || ! juce::exactlyEqual (band.settings.q, cached.settings.q) || band.settings.slopeIndex != cached.settings.slopeIndex
+            || band.character != cached.character)
             curvesValid = false;
     }
     if (! juce::exactlyEqual (controller.getSampleRate(), cachedSampleRate))
@@ -532,6 +533,40 @@ void EqGraph::refresh()
     updatePopup(); // follows automation and changes from the editor
     repaint();
 }
+
+namespace
+{
+/**
+    Where a band's character saturates, for the red tint (the zone of dsp::eq::EqCharacter): the
+    half-power width of the band pass around the frequency (bell, notch, band pass, and the edge
+    of the cuts), or the side a shelf or a tilt raises.
+*/
+juce::Range<double> characterZone (const dsp::eq::BandSettings& s)
+{
+    using dsp::eq::FilterType;
+    const auto below = juce::Range<double> (0.0, s.frequency);
+    const auto above = juce::Range<double> (s.frequency, 1.0e9);
+    auto q = 1.0 / std::sqrt (2.0);
+    switch (s.type)
+    {
+        case FilterType::lowShelf: return below;
+        case FilterType::highShelf: return above;
+        case FilterType::tiltShelf: return s.gainDb >= 0.0 ? above : below;
+        case FilterType::lowCut:
+        case FilterType::highCut:
+            if (dsp::eq::usesQ (s.type, s.slopeIndex))
+                q = s.q;
+            break;
+        case FilterType::bell:
+        case FilterType::notch:
+        case FilterType::bandPass: q = s.q; break;
+    }
+    q = juce::jlimit (dsp::eq::minQ, dsp::eq::maxQ, q);
+    const auto half = 1.0 / (2.0 * q);
+    const auto centre = std::sqrt (1.0 + half * half);
+    return { s.frequency * (centre - half), s.frequency * (centre + half) };
+}
+} // namespace
 
 void EqGraph::updateCurves()
 {
@@ -656,35 +691,58 @@ void EqGraph::paint (juce::Graphics& g)
             return p;
         };
 
-        // Selected (or soloed) band: its own contribution, filled from the 0 dB line, only where it acts.
-        const auto selected = soloing ? soloed : controller.getSelectedBand();
-        if (selected >= 0 && ! bandDb[(size_t) selected].empty())
+        // A band's own contribution, from the 0 dB line, only where it acts: its curve and the area.
+        const auto contributionOf = [&] (int b, juce::Path& contribution, juce::Path& area, juce::Range<double> hz = { 0.0, 1.0e9 })
         {
-            const auto& db = bandDb[(size_t) selected];
+            const auto& db = bandDb[(size_t) b];
             size_t first = db.size(), last = 0;
             for (size_t i = 0; i < db.size(); ++i)
-                if (std::abs (db[i]) > 0.05f)
+                if (std::abs (db[i]) > 0.05f && hz.contains (frequencyForX ((float) i * (float) curveStep)))
                 {
                     first = std::min (first, i);
                     last = i;
                 }
-            if (first <= last)
+            if (db.empty() || first > last)
+                return false;
+            first = first > 0 ? first - 1 : first;
+            last = std::min (db.size() - 1, last + 1);
+            for (auto i = first; i <= last; ++i)
             {
-                first = first > 0 ? first - 1 : first;
-                last = std::min (db.size() - 1, last + 1);
-                juce::Path contribution;
-                for (auto i = first; i <= last; ++i)
-                {
-                    const auto point = juce::Point<float> ((float) i * curveStep, yForGain (db[i]));
-                    if (i == first)
-                        contribution.startNewSubPath (point);
-                    else
-                        contribution.lineTo (point);
-                }
-                juce::Path area (contribution);
-                area.lineTo ((float) last * curveStep, yForGain (0.0));
-                area.lineTo ((float) first * curveStep, yForGain (0.0));
-                area.closeSubPath();
+                const auto point = juce::Point<float> ((float) i * curveStep, yForGain (db[i]));
+                if (i == first)
+                    contribution.startNewSubPath (point);
+                else
+                    contribution.lineTo (point);
+            }
+            area = contribution;
+            area.lineTo ((float) last * curveStep, yForGain (0.0));
+            area.lineTo ((float) first * curveStep, yForGain (0.0));
+            area.closeSubPath();
+            return true;
+        };
+
+        // Bands with Subtle or Warm: their zone reddens, softly in Subtle and strongly in Warm,
+        // more with more boost (P.P., 2026-12-22). In solo, only the soloed band's.
+        for (int b = 0; b < eq::numBands; ++b)
+        {
+            const auto tint = characterTint (cachedBands[(size_t) b]);
+            if (tint <= 0.0f || (soloing && b != soloed))
+                continue;
+            juce::Path contribution, area;
+            if (contributionOf (b, contribution, area, characterZone (cachedBands[(size_t) b].settings)))
+            {
+                g.setColour (c.heat.withAlpha (juce::jmin (0.6f, 0.08f + 0.3f * tint)));
+                g.fillPath (area);
+            }
+        }
+
+        // Selected (or soloed) band: its area and its curve, dashed.
+        const auto selected = soloing ? soloed : controller.getSelectedBand();
+        if (selected >= 0)
+        {
+            juce::Path contribution, area;
+            if (contributionOf (selected, contribution, area))
+            {
                 const auto colour = theme.eqBandColour (selected);
                 g.setColour (colour.withAlpha (0.14f));
                 g.fillPath (area);

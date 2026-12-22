@@ -138,6 +138,8 @@ void EqController::setBypassed (int index, bool bypassed) { setValue (index, EqF
 
 void EqController::setType (int index, FilterType type) { setValue (index, EqField::type, (float) (int) type); }
 
+void EqController::setCharacter (int index, eq::Character character) { setValue (index, EqField::character, (float) (int) character); }
+
 int EqController::getSoloBand() const { return processor.getEqSoloBand(); }
 
 void EqController::setSoloBand (int index) { processor.setEqSoloBand (juce::jlimit (-1, eq::numBands - 1, index)); }
