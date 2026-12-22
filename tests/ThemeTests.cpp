@@ -206,9 +206,9 @@ TEST_CASE ("Snapshot of the themes for visual review", "[.snapshot]")
     runProcessor (processor, makeNoise (2, 48000, 0.3f), blockSizes (48000, 512));
     auto& eq = editor->getModulePanel().getEqPanel().getController();
     eq.createBand (dsp::eq::FilterType::lowCut, 32.0, 0.0);
-    eq.createBand (dsp::eq::FilterType::bell, 110.0, 4.5);
+    eq.setCharacter (eq.createBand (dsp::eq::FilterType::bell, 110.0, 4.5), pm::eq::Character::warm); // red zone
     eq.createBand (dsp::eq::FilterType::bell, 400.0, -4.0);
-    eq.createBand (dsp::eq::FilterType::highShelf, 8000.0, 3.0);
+    eq.setCharacter (eq.createBand (dsp::eq::FilterType::highShelf, 8000.0, 3.0), pm::eq::Character::subtle);
 
     for (int i = 0; i < ui::numThemes; ++i)
     {
