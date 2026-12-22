@@ -362,7 +362,7 @@ Sección 7 completa.
   - Bitcrusher con 16 bits casi transparente.
   - Downsample a la frecuencia indicada.
   - Sin NaN/Inf en ningún modo.
-- **Estado:** empezada el 2026-12-22 en `phase/4-distortion` (sale de `phase/3-saturation`), a petición de P.P. («Empieza la fase 4»). Leídos §7, la pantalla 04, los manuales de Distructor, Fruity Fast Dist y Fruity WaveShaper, las páginas a las que remite Distructor (Blood Overdrive, Soft Clipper, Delay 3 y la distorsión de Harmor) y los estilos de efectos de Saturn 2. P.P. aprobó las diez recomendaciones de las preguntas del módulo el 2026-12-22 (§12, fila «Distorsión: respuestas de P.P.»).
+- **Estado:** empezada el 2026-12-22 en `phase/4-distortion` (sale de `phase/3-saturation`), a petición de P.P. («Empieza la fase 4»). Leídos §7, la pantalla 04, los manuales de Distructor, Fruity Fast Dist y Fruity WaveShaper, las páginas a las que remite Distructor (Blood Overdrive, Soft Clipper, Delay 3 y la distorsión de Harmor) y los estilos de efectos de Saturn 2. P.P. aprobó las diez recomendaciones de las preguntas del módulo el 2026-12-22 (§12, fila «Distorsión: respuestas de P.P.»). Terminada el 2026-12-22 y entregada a P.P.: falta su visto bueno. Dos decisiones tomadas durante la implementación, que P.P. revisará al probarla (regla 6): la **espera bit a bit** de los valores por defecto (`docs/dsp/distorsion.md` §6) y el **drive con recorte antes de la retención** en Downsample, como en el Bitcrusher.
 
 ### Fase 5 — Presets, A/B, deshacer, ajustes y temas
 Secciones 8.2 a 8.5: atajos, presets de fábrica y de usuario, A/B, deshacer y rehacer, ajustes, escalado de ventana, 4 temas y tooltips.
