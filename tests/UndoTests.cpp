@@ -58,7 +58,8 @@ TEST_CASE ("Sound state: capture and apply round trip, project-wide settings unt
     setParameter (source, param::id::compThreshold, -24.0f);
     setParameter (source, param::id::distDrive, 18.0f);
     setParameter (source, param::id::outputGain, -3.0f);
-    source.setChainOrder (chain::fromText ("dist,eq,comp,sat"));
+    source.setChainOrder (chain::fromText ("distortion,eq,compressor,saturation"));
+    REQUIRE (source.getChainOrder() != chain::defaultOrder());
     source.getSatModulation().edit ([] (sat::mod::Settings& m)
                                     { m.connect (m.addSource (false), sat::mod::Target::forBand (0, sat::mod::BandTarget::drive)); });
     setParameter (source, param::id::qualityOffline, 3.0f); // 16x: project-wide

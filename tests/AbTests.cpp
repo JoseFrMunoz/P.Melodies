@@ -50,6 +50,8 @@ TEST_CASE ("A/B: two independent sounds; switching is not an undo step", "[ab][p
     p.getHistory().flush();
     const auto undoSteps = p.getHistory().getNumUndoSteps();
 
+    REQUIRE (chain::fromText ("saturation,distortion,eq,compressor") != chain::defaultOrder());
+
     // B starts as a copy of A.
     p.switchToSlot (1);
     CHECK (p.getActiveSlot() == 1);
@@ -57,13 +59,13 @@ TEST_CASE ("A/B: two independent sounds; switching is not an undo step", "[ab][p
 
     // Changes in B do not touch A, and the other way round.
     drag (p, param::id::distDrive, 20.0f);
-    p.setChainOrder (chain::fromText ("sat,dist,eq,comp"));
+    p.setChainOrder (chain::fromText ("saturation,distortion,eq,compressor"));
     p.switchToSlot (0);
     CHECK (valueOf (p, param::id::distDrive) == Catch::Approx (10.0f));
     CHECK (p.getChainOrder() == chain::defaultOrder());
     p.switchToSlot (1);
     CHECK (valueOf (p, param::id::distDrive) == Catch::Approx (20.0f));
-    CHECK (p.getChainOrder() == chain::fromText ("sat,dist,eq,comp"));
+    CHECK (p.getChainOrder() == chain::fromText ("saturation,distortion,eq,compressor"));
 
     p.getHistory().flush();
     CHECK (p.getHistory().getNumUndoSteps() == undoSteps + 1); // the drag in B, not the switches
