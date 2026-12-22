@@ -64,8 +64,7 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     chainPanel.setOrder (processor.getChainOrder());
     chainPanel.onOrderChanged = [this] (const chain::Order& order)
     {
-        processor.getHistory().aboutToChange();
-        processor.setChainOrder (order);
+        processor.getHistory().recordAction ([this, order] { processor.setChainOrder (order); });
     };
 
     auto& history = processor.getHistory();
@@ -77,6 +76,16 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     header.onSlotChosen = [this] (int slot) { processor.switchToSlot (slot); refresh(); };
     header.onCopySlot = [this] { processor.copyActiveSlotToOther(); };
     header.setActiveSlot (processor.getActiveSlot());
+
+    header.onPresetMenu = [this] { showPresetBrowser (! isShowingPresetBrowser()); };
+    header.onSavePreset = [this] { showPresetBrowser (true, true); };
+    header.onPresetStep = [this] (int direction)
+    {
+        processor.getPresets().step (direction);
+        refresh();
+        refreshPresetName();
+    };
+    refreshPresetName();
 
     root.addAndMakeVisible (header);
     root.addAndMakeVisible (chainPanel);
@@ -99,6 +108,7 @@ PMelodiesEditor::~PMelodiesEditor()
     processor.getHistory().onChange = nullptr;
     ui::Preferences::get().removeListener (this);
     settings.reset();
+    presetBrowser.reset();
     tooltips.reset();
     setLookAndFeel (nullptr);
 }
@@ -122,6 +132,8 @@ void PMelodiesEditor::resized()
 
     if (settings != nullptr)
         settings->setBounds (root.getLocalBounds().withTrimmedTop (m.headerHeight));
+    if (presetBrowser != nullptr)
+        presetBrowser->setBounds (root.getLocalBounds().withTrimmedTop (m.headerHeight));
 }
 
 void PMelodiesEditor::selectModule (ModuleId id)
@@ -166,17 +178,9 @@ void PMelodiesEditor::showSettings (bool shouldShow)
 
     if (shouldShow)
     {
+        showPresetBrowser (false);
         settings = std::make_unique<ui::SettingsOverlay> (processor);
-        settings->onClose = [this]
-        {
-            // Deferred: the overlay may be inside one of its own callbacks.
-            juce::Component::SafePointer<PMelodiesEditor> safeThis (this);
-            juce::MessageManager::callAsync ([safeThis]
-                                             {
-                                                 if (safeThis != nullptr)
-                                                     safeThis->showSettings (false);
-                                             });
-        };
+        settings->onClose = [this] { closeOverlayLater (true); };
         root.addAndMakeVisible (*settings);
         resized();
         settings->grabKeyboardFocus();
@@ -189,12 +193,60 @@ void PMelodiesEditor::showSettings (bool shouldShow)
     header.setSettingsOpen (shouldShow);
 }
 
+void PMelodiesEditor::closeOverlayLater (bool settingsOverlay)
+{
+    // Deferred: the overlay may be inside one of its own callbacks.
+    juce::Component::SafePointer<PMelodiesEditor> safeThis (this);
+    juce::MessageManager::callAsync ([safeThis, settingsOverlay]
+                                     {
+                                         if (safeThis == nullptr)
+                                             return;
+                                         if (settingsOverlay)
+                                             safeThis->showSettings (false);
+                                         else
+                                             safeThis->showPresetBrowser (false);
+                                     });
+}
+
+void PMelodiesEditor::showPresetBrowser (bool shouldShow, bool saving)
+{
+    if (shouldShow && presetBrowser == nullptr)
+    {
+        showSettings (false);
+        presetBrowser = std::make_unique<ui::PresetBrowser> (processor.getPresets());
+        presetBrowser->onClose = [this] { closeOverlayLater (false); };
+        presetBrowser->onPresetLoaded = [this]
+        {
+            refresh();
+            refreshPresetName();
+        };
+        root.addAndMakeVisible (*presetBrowser);
+        resized();
+        presetBrowser->grabKeyboardFocus();
+    }
+    else if (! shouldShow)
+    {
+        presetBrowser.reset();
+    }
+
+    if (shouldShow && saving)
+        presetBrowser->openSaveDialog();
+    header.setPresetBrowserOpen (shouldShow);
+}
+
+void PMelodiesEditor::refreshPresetName()
+{
+    auto& presets = processor.getPresets();
+    header.setPreset (presets.getCurrentCategory(), presets.getCurrentName(), presets.isModified());
+}
+
 bool PMelodiesEditor::keyPressed (const juce::KeyPress& key)
 {
     // Esc closes menus and panels. No shortcut ever saves a preset (spec §8.2).
-    if (key == juce::KeyPress::escapeKey && isShowingSettings())
+    if (key == juce::KeyPress::escapeKey && (isShowingSettings() || isShowingPresetBrowser()))
     {
         showSettings (false);
+        showPresetBrowser (false);
         return true;
     }
 
@@ -246,6 +298,10 @@ void PMelodiesEditor::refresh()
     chainPanel.setOrder (processor.getChainOrder()); // a project loaded while open: the rows glide
     if (header.getShownSlot() != processor.getActiveSlot())
         header.setActiveSlot (processor.getActiveSlot());
+
+    // The preset name and its asterisk, about 5 times a second (it compares the whole sound).
+    if (++refreshCount % 6 == 0)
+        refreshPresetName();
 }
 
 } // namespace pm

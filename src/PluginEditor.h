@@ -8,6 +8,7 @@
 #include "ui/layout/FooterBar.h"
 #include "ui/layout/HeaderBar.h"
 #include "ui/layout/ModulePanel.h"
+#include "ui/layout/PresetBrowser.h"
 #include "ui/layout/SettingsPanel.h"
 #include "ui/Preferences.h"
 #include "ui/theme/LookAndFeel.h"
@@ -41,6 +42,10 @@ public:
     void showSettings (bool shouldShow);
     bool isShowingSettings() const noexcept { return settings != nullptr; }
 
+    /** The preset browser over the window; `saving` opens its "Guardar como…" card straight away. */
+    void showPresetBrowser (bool shouldShow, bool saving = false);
+    bool isShowingPresetBrowser() const noexcept { return presetBrowser != nullptr; }
+
     void selectModule (ModuleId id);
 
     /** Changes the look of every open P.Melodies window and remembers it (user preference). */
@@ -56,6 +61,7 @@ public:
     ui::FooterBar& getFooter() noexcept { return footer; }
     ui::HeaderBar& getHeader() noexcept { return header; }
     ui::SettingsOverlay* getSettings() noexcept { return settings.get(); }
+    ui::PresetBrowser* getPresetBrowser() noexcept { return presetBrowser.get(); }
     juce::Component& getRoot() noexcept { return root; }
     bool areTooltipsShown() const noexcept { return tooltips != nullptr; }
 
@@ -67,6 +73,8 @@ private:
     void timerCallback() override;
     void preferencesChanged() override;
     void applyPreferences();
+    void refreshPresetName();
+    void closeOverlayLater (bool settingsOverlay);
 
     PMelodiesProcessor& processor;
     ui::LookAndFeel lookAndFeel;
@@ -77,9 +85,11 @@ private:
     ui::ModulePanel modulePanel;
     ui::FooterBar footer;
     std::unique_ptr<ui::SettingsOverlay> settings;
+    std::unique_ptr<ui::PresetBrowser> presetBrowser;
     std::unique_ptr<juce::TooltipWindow> tooltips; // none while the user turns tooltips off
 
     double lastRefresh = 0.0;
+    int refreshCount = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PMelodiesEditor)
 };

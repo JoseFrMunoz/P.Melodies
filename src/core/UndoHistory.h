@@ -50,6 +50,13 @@ public:
     /** Closes the open step now (the timer does it in the plugin; tests call it). */
     void flush();
 
+    /**
+        One self-contained action as its own step (a preset load, an A/B copy, a chain drop): it
+        closes whatever step is open, records the change and closes its step at once, so it
+        never merges with a gesture made just before or after it.
+    */
+    void recordAction (const std::function<void()>& change, bool everyParameter = false);
+
     bool canUndo() const noexcept { return ! undoSteps.empty(); }
     bool canRedo() const noexcept { return ! redoSteps.empty(); }
     int getNumUndoSteps() const noexcept { return (int) undoSteps.size(); }

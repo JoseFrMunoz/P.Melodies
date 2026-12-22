@@ -16,7 +16,7 @@ namespace pm::ui
 
 /**
     Top bar: logo, presets (previous, menu, next, save), A/B with copy, undo/redo, theme and
-    settings. The controls still shown disabled arrive later in phase 5.
+    settings. The preset name opens the browser; the arrows walk its list.
 */
 class HeaderBar final : public juce::Component
 {
@@ -28,6 +28,13 @@ public:
     std::function<void()> onUndo, onRedo;
     std::function<void (int slot)> onSlotChosen;
     std::function<void()> onCopySlot;
+    std::function<void()> onPresetMenu, onSavePreset;
+    std::function<void (int direction)> onPresetStep;
+
+    /** "Voz / Voz clara", with an asterisk when the sound was changed after loading it. */
+    void setPreset (const juce::String& category, const juce::String& name, bool modified);
+    juce::String getShownPreset() const { return presetMenu.getButtonText(); }
+    void setPresetBrowserOpen (bool isOpen) { presetMenu.setToggleState (isOpen, juce::dontSendNotification); }
 
     /** Shows which A/B slot is active (0 = A, 1 = B). */
     void setActiveSlot (int slot);
@@ -46,7 +53,7 @@ public:
 
 private:
     IconButton previousPreset { "Preset anterior", icons::Icon::chevronLeft };
-    Dropdown presetMenu;
+    PillButton presetMenu { {} };
     IconButton nextPreset { "Preset siguiente", icons::Icon::chevronRight };
     IconButton savePreset { "Guardar preset", icons::Icon::save };
     SegmentedSelector abSelector { { "A", "B" } };

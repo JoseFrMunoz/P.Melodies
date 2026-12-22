@@ -783,5 +783,11 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
     savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "02-settings");
     pm.showSettings (false);
 
+    pm.showPresetBrowser (true);
+    savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "07-presets");
+    pm.getPresetBrowser()->openSaveDialog();
+    savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08-presets-save");
+    pm.showPresetBrowser (false);
+
     processor.editorBeingDeleted (editor.get());
 }

@@ -252,8 +252,7 @@ void PMelodiesProcessor::switchToSlot (int slot)
 
 void PMelodiesProcessor::copyActiveSlotToOther()
 {
-    history.aboutToChange();
-    setOtherSlotSound (sound::capture (*this));
+    history.recordAction ([this] { setOtherSlotSound (sound::capture (*this)); });
 }
 
 namespace

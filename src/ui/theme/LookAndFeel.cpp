@@ -41,6 +41,8 @@ void LookAndFeel::applyColours()
     setColour (juce::PopupMenu::textColourId, c.textSecondary);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, c.elevated);
     setColour (juce::PopupMenu::highlightedTextColourId, c.text);
+    setColour (juce::ScrollBar::thumbColourId, c.borderHover);
+    setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
     setColour (juce::TextEditor::backgroundColourId, c.window);
     setColour (juce::TextEditor::textColourId, c.text);
     setColour (juce::TextEditor::outlineColourId, c.accent);
@@ -158,9 +160,11 @@ void LookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int he
     g.fillRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height), theme->metrics.radiusSmall);
 }
 
-void LookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor&)
+void LookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
 {
-    g.setColour (theme->colours.accent);
+    // Value editors only exist while typing; fields that stay (preset search) light up when focused.
+    const auto persistent = editor.getProperties().getWithDefault ("pmPersistentField", false);
+    g.setColour (! persistent || editor.hasKeyboardFocus (true) ? theme->colours.accent : theme->colours.border);
     g.drawRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f),
                             theme->metrics.radiusSmall, 1.0f);
 }

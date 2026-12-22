@@ -62,6 +62,14 @@ void UndoHistory::aboutToChange (bool everyParameter)
     everyParameterTouched = everyParameterTouched || everyParameter;
 }
 
+void UndoHistory::recordAction (const std::function<void()>& change, bool everyParameter)
+{
+    flush();
+    aboutToChange (everyParameter);
+    change();
+    flush();
+}
+
 void UndoHistory::parameterGestureChanged (int parameterIndex, bool gestureIsStarting)
 {
     // Gestures come from the interface (message thread). Hosts that automate do not use ours.

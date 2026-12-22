@@ -13,18 +13,21 @@ namespace pm::ui
 
 HeaderBar::HeaderBar()
 {
-    presetMenu.setDisplayText ("Init / ", "Por defecto");
-
-    for (auto* c : std::initializer_list<juce::Component*> { &previousPreset, &presetMenu, &nextPreset, &savePreset,
-                                                              })
-    {
-        c->setEnabled (false);
+    presetMenu.setShowsChevron (true);
+    presetMenu.setTitle ("Presets");
+    setPreset ("Init", "Por defecto", false);
+    presetMenu.setTooltip (juce::String (juce::CharPointer_UTF8 ("Presets\nAbre el navegador: busca, filtra por categor\xc3\xad" "a y carga "
+                                                                 "con doble clic. Un asterisco indica cambios sin guardar.")));
+    previousPreset.setTooltip (juce::String (juce::CharPointer_UTF8 ("Preset anterior\nEl anterior de la lista del navegador, con su filtro y su b\xc3\xbasqueda.")));
+    nextPreset.setTooltip (juce::String (juce::CharPointer_UTF8 ("Preset siguiente\nEl siguiente de la lista del navegador, con su filtro y su b\xc3\xbasqueda.")));
+    savePreset.setTooltip (juce::String (juce::CharPointer_UTF8 ("Guardar preset\nGuarda el sonido actual con un nombre y una categor\xc3\xad" "a. "
+                                                                 "No tiene atajo de teclado.")));
+    presetMenu.onClick = [this] { if (onPresetMenu) onPresetMenu(); };
+    previousPreset.onClick = [this] { if (onPresetStep) onPresetStep (-1); };
+    nextPreset.onClick = [this] { if (onPresetStep) onPresetStep (1); };
+    savePreset.onClick = [this] { if (onSavePreset) onSavePreset(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &previousPreset, &presetMenu, &nextPreset, &savePreset })
         addAndMakeVisible (c);
-    }
-
-    for (auto* b : { &previousPreset, &nextPreset, &savePreset })
-        b->setTooltip (b->getTitle() + "\n" + comingLaterText());
-    presetMenu.setTooltip ("Presets\n" + comingLaterText());
 
     settings.setTooltip (juce::String (juce::CharPointer_UTF8 ("Ajustes\nTama\xc3\xb1o de ventana, tema, calidad, clipper y tooltips.")));
     settings.onClick = [this]
@@ -65,6 +68,15 @@ HeaderBar::HeaderBar()
     addAndMakeVisible (abSelector);
     addAndMakeVisible (copyAToB);
     setActiveSlot (0);
+}
+
+void HeaderBar::setPreset (const juce::String& category, const juce::String& name, bool modified)
+{
+    const auto text = modified ? name + " *" : name;
+    if (presetMenu.getButtonText() == text && presetMenu.getPrefixText() == category + " / ")
+        return;
+    presetMenu.setPrefix (category + " / ");
+    presetMenu.setButtonText (text);
 }
 
 void HeaderBar::setActiveSlot (int slot)

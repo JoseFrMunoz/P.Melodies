@@ -35,7 +35,10 @@ enum class Icon
     shapeTilt,
     headphones, // solo of an EQ band
     speaker,    // the compressor's "Escuchar"
-    plus        // "+ Banda" of the saturation
+    plus,       // "+ Banda" of the saturation
+    search,     // preset browser
+    star,       // favourite preset
+    info        // module information card
 };
 
 /** Icon of an EQ band shape (FilterType index 0-7). */

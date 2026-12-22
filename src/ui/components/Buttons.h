@@ -49,6 +49,7 @@ public:
 
     /** Muted text drawn before the main text ("Melodía / "). */
     void setPrefix (const juce::String& newPrefix) { prefix = newPrefix; repaint(); }
+    const juce::String& getPrefixText() const noexcept { return prefix; }
 
     /** Accent filled style (primary action). */
     void setPrimary (bool shouldBePrimary) { primary = shouldBePrimary; repaint(); }

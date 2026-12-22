@@ -232,3 +232,35 @@ TEST_CASE ("Undo from the window: Ctrl+Z, Ctrl+Y and the header buttons", "[undo
     CHECK (valueOf (p, param::id::distDrive) == Catch::Approx (12.0f).margin (0.01));
     CHECK_FALSE (editor->keyPressed (juce::KeyPress ('s', ctrl, 0))); // no shortcut saves a preset
 }
+
+TEST_CASE ("Preset load, A/B copy and chain drop never merge with a gesture next to them", "[undo][phase5]")
+{
+    PMelodiesProcessor p;
+    auto& history = p.getHistory();
+    auto& output = *p.getState().getParameter (param::id::outputGain);
+    const auto turnOutput = [&] (float db)
+    {
+        output.beginChangeGesture();
+        output.setValueNotifyingHost (output.convertTo0to1 (db));
+        output.endChangeGesture();
+    };
+
+    // A gesture whose step is still open (the timer has not closed it yet), then the actions.
+    turnOutput (-2.0f);
+    const auto& library = p.getPresets().getLibrary();
+    REQUIRE (p.getPresets().load (library.getPresets()[1]));
+    turnOutput (-4.0f);
+    p.copyActiveSlotToOther();
+    turnOutput (-6.0f);
+    history.flush();
+    CHECK (history.getNumUndoSteps() == 5);
+
+    history.undo(); // -6
+    CHECK (output.convertFrom0to1 (output.getValue()) == Catch::Approx (-4.0f));
+    history.undo(); // the copy
+    history.undo(); // -4
+    history.undo(); // the preset
+    CHECK (output.convertFrom0to1 (output.getValue()) == Catch::Approx (-2.0f));
+    history.undo();
+    CHECK (output.convertFrom0to1 (output.getValue()) == Catch::Approx (0.0f));
+}

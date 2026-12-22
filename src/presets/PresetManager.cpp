@@ -55,8 +55,7 @@ bool Manager::load (const Preset& preset)
     if (! sound.isValid())
         return false;
 
-    processor.getHistory().aboutToChange (true);
-    sound::apply (processor, sound);
+    processor.getHistory().recordAction ([this, &sound] { sound::apply (processor, sound); }, true);
     setCurrent (preset, sound);
     return true;
 }

@@ -11,7 +11,7 @@ namespace pm::ui::icons
 
 namespace
 {
-constexpr int numIcons = static_cast<int> (Icon::plus) + 1;
+constexpr int numIcons = static_cast<int> (Icon::info) + 1;
 
 const char* svgOutline (Icon icon)
 {
@@ -47,6 +47,9 @@ const char* svgOutline (Icon icon)
             return "M2.5 11V8.5a5.5 5.5 0 0 1 11 0V11 M2.5 10h2.2v4H3.2a.7.7 0 0 1-.7-.7z M13.5 10h-2.2v4h1.5a.7.7 0 0 0 .7-.7z";
         case Icon::speaker:      return "M2 6v4h3l4 3V3L5 6z M11.5 5.5a3.5 3.5 0 0 1 0 5";
         case Icon::plus:         return "M8 3v10 M3 8h10";
+        case Icon::search:       return "M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z M10.3 10.3 13.5 13.5";
+        case Icon::star:         return "M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z";
+        case Icon::info:         return "M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4z M8 7.2v4.3";
     }
     return "";
 }
@@ -63,6 +66,8 @@ struct IconCache
         auto& dots = fills[(size_t) Icon::palette];
         for (const auto& [x, y] : { std::pair { 5.0f, 7.0f }, { 8.0f, 4.8f }, { 11.0f, 7.0f } })
             dots.addEllipse (x - 0.9f, y - 0.9f, 1.8f, 1.8f);
+
+        fills[(size_t) Icon::info].addEllipse (8.0f - 0.95f, 4.9f - 0.95f, 1.9f, 1.9f); // the dot of the "i"
     }
 
     static const IconCache& get()
