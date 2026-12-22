@@ -23,6 +23,17 @@ inline constexpr double twoPi = 6.283185307179586;
 /** Sample rates the plugin must support (spec §2). */
 inline const std::vector<double> allSampleRates { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
 
+/**
+    Digital silence. A juce::AudioBuffer made with (channels, samples) holds whatever was in
+    memory (JUCE does not clear it): always clear it, or use this.
+*/
+inline juce::AudioBuffer<float> makeSilence (int numChannels, int numSamples)
+{
+    juce::AudioBuffer<float> buffer (numChannels, numSamples);
+    buffer.clear();
+    return buffer;
+}
+
 /** Deterministic multichannel noise in [-amplitude, amplitude]. */
 inline juce::AudioBuffer<float> makeNoise (int numChannels, int numSamples, float amplitude, int seed = 1)
 {

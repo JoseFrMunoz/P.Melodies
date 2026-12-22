@@ -374,8 +374,8 @@ TEST_CASE ("Distortion page: the waveform shows what the heard distortion does t
 
     // Silence afterwards: the picture stays.
     const auto before = in;
-    ui.play (juce::AudioBuffer<float> (2, 9600));
-    ui.play (juce::AudioBuffer<float> (2, 9600));
+    ui.play (makeSilence (2, 9600));
+    ui.play (makeSilence (2, 9600));
     CHECK (wave.getShownInput() == before);
 
     // While another page is shown the frames are thrown away, never piled up.
