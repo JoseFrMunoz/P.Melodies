@@ -63,7 +63,22 @@ inline constexpr const char* compScBellQ = "compScBellQ";
 // their slopes "satX1Slope" … "satX5Slope". The band fields are satBandId().
 inline constexpr const char* satBands = "satBands";
 inline constexpr const char* satOversampling = "satOversampling";
+
+// Distortion (§7).
+inline constexpr const char* distType = "distType";
+inline constexpr const char* distPreHp = "distPreHp";
+inline constexpr const char* distPreLp = "distPreLp";
+inline constexpr const char* distDrive = "distDrive";
+inline constexpr const char* distTone = "distTone";
+inline constexpr const char* distMix = "distMix";
+inline constexpr const char* distOutput = "distOutput";
+inline constexpr const char* distBits = "distBits";
+inline constexpr const char* distRate = "distRate";
+inline constexpr const char* distOversampling = "distOversampling";
 } // namespace id
+
+/** Every distortion parameter ID, in the order of the parameter list. */
+juce::StringArray distortionIds();
 
 /** Every compressor parameter ID, in the order of the parameter list. */
 juce::StringArray compressorIds();
@@ -126,6 +141,8 @@ juce::StringArray satStyleNames();            // "Cinta cálida"… in the order
 juce::StringArray satBandCountNames();        // 1 … 6
 juce::StringArray satSlopeNames();            // 6 dB/oct … 48 dB/oct
 juce::StringArray satOversamplingNames();     // Off, 2x, 4x, 8x
+juce::StringArray distModeNames();            // "Hard clip"… in the order of dsp::dist::Mode
+juce::StringArray distOversamplingNames();    // Off, 2x, 4x, 8x
 
 /**
     Ratio knob: 1:1 to 100:1 on a logarithmic scale with 4:1 near the middle, then ∞:1 at the very
@@ -229,6 +246,21 @@ private:
         std::array<SaturationBand, sat::maxBands> band {};
     };
     Saturation sat;
+
+    struct Distortion
+    {
+        std::atomic<float>* mode = nullptr;
+        std::atomic<float>* preHighPass = nullptr;
+        std::atomic<float>* preLowPass = nullptr;
+        std::atomic<float>* drive = nullptr;
+        std::atomic<float>* tone = nullptr;
+        std::atomic<float>* mix = nullptr;
+        std::atomic<float>* output = nullptr;
+        std::atomic<float>* bits = nullptr;
+        std::atomic<float>* rate = nullptr;
+        std::atomic<float>* oversampling = nullptr;
+    };
+    Distortion dist;
 };
 
 } // namespace pm::param

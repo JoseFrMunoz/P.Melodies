@@ -1,6 +1,6 @@
 # Arquitectura de P.Melodies
 
-Estado: **Fase 3** (saturación multibanda). Los cuatro módulos existen con su latencia y su oversampling definitivos. El EQ (fase 1), el compresor (fase 2) y la saturación (fase 3) ya procesan el audio; la distorsión llega en la fase 4.
+Estado: **Fase 4** (distorsión). Los cuatro módulos procesan el audio con su latencia y su oversampling definitivos: el EQ (fase 1), el compresor (fase 2), la saturación (fase 3) y la distorsión (fase 4).
 
 ## Organización del código
 
@@ -15,7 +15,7 @@ src/
     ChainOrder.*           Orden de la cadena: lista de módulos ↔ texto del estado y palabra atómica
     AudioEngine.*          Recorrido completo de la señal (sección global incluida)
     Parameters.*           IDs, rangos y lectura sin bloqueos de los parámetros
-    ModuleParameters.h     Instantánea de los ajustes de cada módulo (EQ, compresor y saturación)
+    ModuleParameters.h     Instantánea de los ajustes de cada módulo (EQ, compresor, saturación y distorsión)
     SatModulationStore.*   Modulación de la saturación en el estado, y su paso al hilo de audio
   dsp/                   Piezas DSP reutilizables (retardo, clipper, medidores…)
     AnalyzerTap.h          Muestras de un módulo hacia el analizador de la interfaz
@@ -24,11 +24,13 @@ src/
     comp/                  Curva, detector y estilos del compresor, y sus medidores (docs/dsp/compresor.md)
     sat/                   Crossovers, curvas de saturación y estilos (docs/dsp/saturacion.md)
     mod/                   Fuentes de modulación: seguidor y generador de envolvente (saturacion.md §13)
+    dist/                  Curvas de la distorsión, retención de muestras y datos de su forma de onda (docs/dsp/distorsion.md)
   modules/               Implementación de cada módulo
     eq/                    EQ: bandas con suavizado, solo, carácter (fase 1)
     comp/                  Compresor: sidechain y su EQ, lookahead, mix, escuchar (fase 2)
     sat/                   Saturación: bandas con drive, dynamics, feedback y tono; solo; modulación (fase 3)
-    PlaceholderModules.h   Fábrica de módulos; marcadores para los que aún no existen
+    dist/                  Distorsión: seis modos, filtros previos, tono, mix y salida, espera bit a bit (fase 4)
+    PlaceholderModules.h   Fábrica de módulos (el marcador de la fase 0 queda para módulos futuros)
   ui/                    Interfaz: tema, componentes y paneles
     eq/                    Página del EQ: gráfica, mini panel de la banda, editor de banda y analizador
     comp/                  Página del compresor: gráfico de niveles, curva y EQ del sidechain

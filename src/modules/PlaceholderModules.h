@@ -6,6 +6,7 @@
 
 #include "core/ModuleBase.h"
 #include "modules/comp/CompressorModule.h"
+#include "modules/dist/DistortionModule.h"
 #include "modules/eq/EqModule.h"
 #include "modules/sat/SaturationModule.h"
 
@@ -15,7 +16,7 @@ namespace pm
 {
 
 /**
-    Phase 0 modules: they already have their final latency and oversampling machinery, but no DSP
+    Phase 0 placeholders: they already had their final latency and oversampling machinery, but no DSP
     yet, so they always report a neutral core and the base class passes the latency-aligned input
     through untouched. Each one is replaced by its real implementation in its own phase.
 */
@@ -46,6 +47,8 @@ inline std::unique_ptr<ModuleBase> createModule (ModuleId id)
         return std::make_unique<comp::CompressorModule>();
     if (id == ModuleId::saturation)
         return std::make_unique<sat::SaturationModule>();
+    if (id == ModuleId::distortion)
+        return std::make_unique<dist::DistortionModule>();
     return std::make_unique<PlaceholderModule> (id, moduleUsesOversampling (id));
 }
 

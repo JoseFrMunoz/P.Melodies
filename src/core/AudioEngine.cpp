@@ -38,6 +38,11 @@ AudioEngine::AudioEngine (const ModuleChain::Factory& factory) : chain (factory)
                              if (auto* saturation = dynamic_cast<sat::SaturationModule*> (&module))
                                  saturation->setMonitor (&saturationModulation);
                          });
+    chain.forEachModule (ModuleId::distortion, [this] (ModuleBase& module)
+                         {
+                             if (auto* distortion = dynamic_cast<dist::DistortionModule*> (&module))
+                                 distortion->setScope (&distortionScope);
+                         });
 }
 
 int AudioEngine::internalBlockSizeFor (int hostBlockSize) noexcept
@@ -62,6 +67,7 @@ void AudioEngine::prepare (double newSampleRate, int hostBlockSize, int numChann
     eqAnalyzer.prepare (newSampleRate, juce::nextPowerOfTwo ((int) (0.25 * newSampleRate)));
     saturationAnalyzer.prepare (newSampleRate, juce::nextPowerOfTwo ((int) (0.25 * newSampleRate)));
     compressorMeter.prepare();
+    distortionScope.prepare (newSampleRate);
 
     const auto latency = chain.getLatencySamples();
     latencySamples.store (latency);

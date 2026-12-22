@@ -179,6 +179,19 @@ juce::StringArray satSlopeNames()
 
 juce::StringArray satOversamplingNames() { return { "Off", "2x", "4x", "8x" }; }
 
+juce::StringArray distortionIds()
+{
+    return { id::distType, id::distPreHp,  id::distPreLp, id::distDrive, id::distTone,
+             id::distMix,  id::distOutput, id::distBits,  id::distRate,  id::distOversampling };
+}
+
+juce::StringArray distModeNames()
+{
+    return { "Hard clip", "Foldback", text ("Rectificador"), "Fuzz", "Bitcrusher", "Downsample" };
+}
+
+juce::StringArray distOversamplingNames() { return { "Off", "2x", "4x", "8x" }; }
+
 juce::NormalisableRange<float> compRatioRange()
 {
     // Normalised 0 … 0.96: 1:1 … 100:1, logarithmic with 4:1 near the middle; above 0.98: ∞:1.
@@ -401,7 +414,39 @@ Apvts::ParameterLayout createLayout()
     }
 
     Apvts::ParameterLayout layout;
-    layout.add (std::move (global), std::move (modules), std::move (eqGroup), std::move (compGroup), std::move (satGroup));
+    // Distortion (§7, §12 «Distorsión: respuestas de P.P.», answer 10): Hard clip at drive 0, the
+    // pre filters open and the tone flat, so a signal below 0 dBFS passes unchanged.
+    auto distGroup = std::make_unique<juce::AudioProcessorParameterGroup> ("dist", text ("Distorsi\xc3\xb3n"), " | ");
+    {
+        namespace d = dsp::dist;
+        const auto prefix = text ("Distorsi\xc3\xb3n \xc2\xb7 ");
+        const auto decibels = [] (float v) { return format::number (v, 1); };
+        const auto hertz = [] (float v) { return format::frequency (v); };
+        const auto parseHertz = [] (const juce::String& t) { return (float) format::parseFrequency (t); };
+        const auto percent = [] (float v) { return format::number (v, 0); };
+        const auto bitsText = [] (float v) { return format::number (v, 1); };
+
+        distGroup->addChild (
+            std::make_unique<juce::AudioParameterChoice> (pid (id::distType), prefix + "Modo", distModeNames(), (int) d::defaultMode),
+            makeFloat (id::distPreHp, prefix + "Pre HP", logRange (d::minPreHighPassHz, d::maxPreHighPassHz), d::minPreHighPassHz,
+                       "Hz", hertz, parseHertz),
+            makeFloat (id::distPreLp, prefix + "Pre LP", logRange (d::minPreLowPassHz, d::maxPreLowPassHz), d::maxPreLowPassHz,
+                       "Hz", hertz, parseHertz),
+            makeFloat (id::distDrive, prefix + "Drive", { 0.0f, d::maxDriveDb, 0.1f }, 0.0f, "dB", decibels, parseNumberText),
+            makeFloat (id::distTone, prefix + "Tono", { -d::maxToneDb, d::maxToneDb, 0.1f }, 0.0f, "dB", decibels, parseNumberText),
+            makeFloat (id::distMix, prefix + "Mix", { 0.0f, 100.0f, 0.1f }, 100.0f, "%", percent, parseNumberText),
+            makeFloat (id::distOutput, prefix + "Salida", { -d::maxOutputDb, d::maxOutputDb, 0.1f }, 0.0f, "dB", decibels,
+                       parseNumberText),
+            makeFloat (id::distBits, prefix + "Bits", { d::minBits, d::maxBits, 0.1f }, d::defaultBits, "bits", bitsText,
+                       parseNumberText),
+            makeFloat (id::distRate, prefix + "Frecuencia", logRange (d::minRateHz, d::maxRateHz), d::defaultRateHz, "Hz", hertz,
+                       parseHertz),
+            std::make_unique<juce::AudioParameterChoice> (pid (id::distOversampling), prefix + "Oversampling",
+                                                          distOversamplingNames(), 0));
+    }
+
+    layout.add (std::move (global), std::move (modules), std::move (eqGroup), std::move (compGroup), std::move (satGroup),
+                std::move (distGroup));
     layout.add (makeBool (id::bypass, "Bypass", false, "Activado", "Desactivado"));
     return layout;
 }
@@ -470,6 +515,17 @@ ParameterReader::ParameterReader (Apvts& state)
     for (int b = 0; b < sat::maxBands; ++b)
         for (int f = 0; f < numSatFields; ++f)
             sat.band[(size_t) b].fields[(size_t) f] = get (satBandId (b, (SatField) f));
+
+    dist.mode = get (id::distType);
+    dist.preHighPass = get (id::distPreHp);
+    dist.preLowPass = get (id::distPreLp);
+    dist.drive = get (id::distDrive);
+    dist.tone = get (id::distTone);
+    dist.mix = get (id::distMix);
+    dist.output = get (id::distOutput);
+    dist.bits = get (id::distBits);
+    dist.rate = get (id::distRate);
+    dist.oversampling = get (id::distOversampling);
 }
 
 EngineParameters ParameterReader::read() const noexcept
@@ -549,6 +605,18 @@ EngineParameters ParameterReader::read() const noexcept
         band.levelDb = value (SatField::level);
         band.bypassed = flag (f[(size_t) SatField::bypass]);
     }
+
+    auto& d = p.modules.dist;
+    d.mode = (dsp::dist::Mode) choice (dist.mode, dsp::dist::numModes);
+    d.preHighPassHz = dist.preHighPass->load();
+    d.preLowPassHz = dist.preLowPass->load();
+    d.driveDb = dist.drive->load();
+    d.toneDb = dist.tone->load();
+    d.mix = dist.mix->load() / 100.0f;
+    d.outputDb = dist.output->load();
+    d.bits = dist.bits->load();
+    d.rateHz = dist.rate->load();
+    d.oversamplingIndex = choice (dist.oversampling, 4);
     return p;
 }
 

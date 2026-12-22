@@ -504,10 +504,12 @@ TEST_CASE ("The safety clipper is bit-exact below ceiling - 3 dB and can be swit
 
     SECTION ("Switched off")
     {
-        // The compressor off: at its default threshold of 0 dB it compresses what goes above
-        // 0 dBFS (§12, 2026-11-20), and this checks the clipper alone.
+        // The compressor and the distortion off: at their defaults they act on what goes above
+        // 0 dBFS (§12, 2026-11-20 and «Distorsión: respuestas de P.P.», answer 10), and this
+        // checks the clipper alone.
         auto p = plainParameters();
         p.moduleEnabled[(size_t) ModuleId::compressor] = false;
+        p.moduleEnabled[(size_t) ModuleId::distortion] = false;
         auto engine = makeEngine (createModule, 48000.0, 512, 1, p);
         const auto latency = engine->getLatencySamples();
         const auto input = makeSine (1, 48000, 440.0, 48000.0, 2.0f);
@@ -519,11 +521,22 @@ TEST_CASE ("The safety clipper is bit-exact below ceiling - 3 dB and can be swit
     SECTION ("Switched off, with every module at its defaults: the compressor takes what goes above 0 dBFS")
     {
         auto p = plainParameters();
+        p.moduleEnabled[(size_t) ModuleId::distortion] = false;
         auto engine = makeEngine (createModule, 48000.0, 512, 1, p);
         const auto input = makeSine (1, 48000, 440.0, 48000.0, 2.0f); // +6 dBFS
         const auto out = runEngine (*engine, input, blockSizes (48000, 512), p);
         // 4:1 above 0 dBFS: about +1.5 dBFS.
         CHECK (measure::toDb (peakOf (out, 24000, 48000)) == Catch::Approx (1.5).margin (0.15));
+    }
+
+    SECTION ("Switched off, with every module at its defaults: the distortion's hard clip keeps it at 0 dBFS")
+    {
+        // Phase 4, answer 10: the default Hard clip at drive 0 only cuts what goes above 0 dBFS.
+        auto p = plainParameters();
+        auto engine = makeEngine (createModule, 48000.0, 512, 1, p);
+        const auto input = makeSine (1, 48000, 440.0, 48000.0, 2.0f); // +6 dBFS
+        const auto out = runEngine (*engine, input, blockSizes (48000, 512), p);
+        CHECK (measure::toDb (peakOf (out, 24000, 48000)) == Catch::Approx (0.0).margin (0.15));
     }
 
     SECTION ("Switching it on and off is smooth")

@@ -9,6 +9,7 @@
 #include "dsp/LevelMeter.h"
 #include "dsp/LoudnessMatcher.h"
 #include "dsp/comp/CompressorMeter.h"
+#include "dsp/dist/DistortionScope.h"
 #include "modules/PlaceholderModules.h"
 #include "modules/sat/SatModulationMonitor.h"
 
@@ -95,6 +96,9 @@ public:
     /** What the saturation's modulation does right now (read by the interface). */
     sat::mod::Monitor& getSaturationModulation() noexcept { return saturationModulation; }
 
+    /** The distortion's input and output samples, for its waveform display. */
+    dsp::dist::DistortionScope& getDistortionScope() noexcept { return distortionScope; }
+
     /** Size of the internal processing blocks for a given host block size. */
     static int internalBlockSizeFor (int hostBlockSize) noexcept;
 
@@ -121,6 +125,7 @@ private:
     dsp::AnalyzerTap saturationAnalyzer;
     dsp::comp::CompressorMeter compressorMeter;
     sat::mod::Monitor saturationModulation;
+    dsp::dist::DistortionScope distortionScope;
     dsp::LoudnessMatcher loudness;
     dsp::LevelMeter inputLevel, outputLevel;
     dsp::MeterReadout inputMeter, outputMeter;
