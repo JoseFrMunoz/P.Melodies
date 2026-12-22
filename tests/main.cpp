@@ -5,6 +5,7 @@
 #include <catch2/catch_session.hpp>
 #include <juce_events/juce_events.h>
 
+#include "PluginProcessor.h"
 #include "ui/Preferences.h"
 
 int main (int argc, char* argv[])
@@ -16,6 +17,11 @@ int main (int argc, char* argv[])
     // The tests never read or write the real user preferences.
     const juce::TemporaryFile preferences (".xml");
     pm::ui::Preferences::useFileForTesting (preferences.getFile());
+
+    // Nor the real preset folder: each run gets an empty scratch folder.
+    const juce::TemporaryFile presetFolder;
+    presetFolder.getFile().createDirectory();
+    pm::PMelodiesProcessor::setUserPresetFolderForTesting (presetFolder.getFile());
 
     return Catch::Session().run (argc, argv);
 }

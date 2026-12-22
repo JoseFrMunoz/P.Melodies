@@ -94,8 +94,10 @@ const char* moduleEnabledId (ModuleId moduleId) noexcept
 
 bool isExcludedFromPresets (const juce::String& parameterId)
 {
+    // The plugin bypass and the equal-loudness comparison belong to the project too (phase 5).
     return parameterId == id::qualityRealtime || parameterId == id::qualityOffline
-           || parameterId == id::clipperEnabled || parameterId == id::clipperCeiling;
+           || parameterId == id::clipperEnabled || parameterId == id::clipperCeiling
+           || parameterId == id::bypass || parameterId == id::compare;
 }
 
 juce::String eqBandId (int band, EqField field)

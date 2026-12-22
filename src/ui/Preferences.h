@@ -12,7 +12,7 @@ namespace pm::ui
 
 /**
     User preferences shared by every instance of the plugin (spec §8.3): look, window size and
-    tooltips. They are not part of a project or a preset. Stored as XML in the user's
+    tooltips and favourite presets. They are not part of a project or a preset. Stored as XML in the user's
     application data folder (P.Melodies/preferences.xml) and written on every change.
 
     One object per process, shared through get(): an editor that changes a preference tells the
@@ -42,6 +42,10 @@ public:
 
     bool areTooltipsEnabled() const;
     void setTooltipsEnabled (bool enabled);
+
+    /** Favourite presets (their keys), shared by every instance. */
+    juce::StringArray getFavourites() const;
+    void setFavourites (const juce::StringArray& keys);
 
     void addListener (Listener* l) { listeners.add (l); }
     void removeListener (Listener* l) { listeners.remove (l); }

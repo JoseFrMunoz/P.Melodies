@@ -13,11 +13,7 @@ namespace pm::sound
 
 bool isSoundParameter (const juce::String& parameterId)
 {
-    for (const auto* global : { param::id::qualityRealtime, param::id::qualityOffline, param::id::clipperEnabled,
-                                param::id::clipperCeiling, param::id::bypass })
-        if (parameterId == global)
-            return false;
-    return true;
+    return ! param::isExcludedFromPresets (parameterId);
 }
 
 namespace

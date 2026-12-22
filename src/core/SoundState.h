@@ -17,8 +17,9 @@ namespace pm::sound
 /**
     A "sound": what a preset holds and what each A/B slot holds (spec §8.3, §12 phase 5 answers):
     every module parameter, the chain order, the saturation's modulation, input, output and global
-    mix. Not part of it: the global quality, the safety clipper and its ceiling, and the plugin
-    bypass (they belong to the project), nor interface state (selected page, EQ display…).
+    mix. Not part of it: the global quality, the safety clipper and its ceiling, the plugin bypass
+    and the equal-loudness comparison (they belong to the project or are listening aids), nor
+    interface state (selected page, EQ display…).
 
     Stored as a readable tree:
         <Sound chainOrder="eq,comp,sat,dist">
@@ -32,7 +33,7 @@ inline const juce::Identifier idProperty ("id");
 inline const juce::Identifier valueProperty ("value");
 inline const juce::Identifier chainOrderProperty ("chainOrder");
 
-/** False for the project-wide parameters (quality, clipper, ceiling, bypass). */
+/** False for the project-wide parameters (quality, clipper, ceiling, bypass, comparison). */
 bool isSoundParameter (const juce::String& parameterId);
 
 /** The current sound of the plugin (message thread). */

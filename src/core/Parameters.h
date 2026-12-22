@@ -155,7 +155,7 @@ inline constexpr int versionHint = 1;
 
 const char* moduleEnabledId (ModuleId moduleId) noexcept;
 
-/** IDs that presets do not touch (decision §12: quality and clipper belong to the project). */
+/** IDs that presets and A/B do not touch (§12: quality, clipper, bypass and comparison belong to the project). */
 bool isExcludedFromPresets (const juce::String& parameterId);
 
 /** Quality choices → oversampling factor index (0 = 1x … 4 = 16x). */

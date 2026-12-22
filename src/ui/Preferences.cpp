@@ -11,7 +11,7 @@ namespace pm::ui
 
 namespace
 {
-const juce::String themeKey ("theme"), scaleKey ("windowScale"), tooltipsKey ("tooltips");
+const juce::String themeKey ("theme"), scaleKey ("windowScale"), tooltipsKey ("tooltips"), favouritesKey ("favourites");
 
 juce::File defaultFile()
 {
@@ -77,5 +77,13 @@ void Preferences::setWindowScalePercent (int percent)
 bool Preferences::areTooltipsEnabled() const { return properties->getBoolValue (tooltipsKey, true); }
 
 void Preferences::setTooltipsEnabled (bool enabled) { setValue (tooltipsKey, enabled); }
+
+juce::StringArray Preferences::getFavourites() const
+{
+    const auto text = properties->getValue (favouritesKey);
+    return text.isEmpty() ? juce::StringArray() : juce::StringArray::fromLines (text);
+}
+
+void Preferences::setFavourites (const juce::StringArray& keys) { setValue (favouritesKey, keys.joinIntoString ("\n")); }
 
 } // namespace pm::ui

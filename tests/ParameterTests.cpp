@@ -138,6 +138,8 @@ TEST_CASE ("Quality and clipper settings are kept out of presets", "[parameters]
     CHECK (param::isExcludedFromPresets (param::id::qualityOffline));
     CHECK (param::isExcludedFromPresets (param::id::clipperEnabled));
     CHECK (param::isExcludedFromPresets (param::id::clipperCeiling));
+    CHECK (param::isExcludedFromPresets (param::id::bypass));
+    CHECK (param::isExcludedFromPresets (param::id::compare));
     CHECK_FALSE (param::isExcludedFromPresets (param::id::mix));
 }
 

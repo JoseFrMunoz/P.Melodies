@@ -8,6 +8,7 @@
 #include "core/Parameters.h"
 #include "core/SatModulationStore.h"
 #include "core/UndoHistory.h"
+#include "presets/PresetManager.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -164,6 +165,12 @@ public:
     /** Undo and redo (message thread; kept while the window is closed, not saved). */
     UndoHistory& getHistory() noexcept { return history; }
 
+    /** Presets: the library, the current preset and the browser's filter (message thread). */
+    presets::Manager& getPresets();
+
+    /** Tests point the user presets to a scratch folder (call before getPresets()). */
+    static void setUserPresetFolderForTesting (const juce::File& folder);
+
     /** Reported latency in milliseconds, for the footer. */
     double getLatencyMilliseconds() const noexcept;
 
@@ -195,7 +202,8 @@ private:
     param::ParameterReader reader;
     AudioEngine engine;
     std::atomic<std::uint64_t> packedChainOrder { chain::pack (chain::defaultOrder()) };
-    UndoHistory history { *this }; // last: it listens to the parameters and the modulation
+    UndoHistory history { *this }; // after the state: it listens to the parameters and the modulation
+    std::unique_ptr<presets::Manager> presetManager; // created on first use (it reads the preset folder)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PMelodiesProcessor)
 };

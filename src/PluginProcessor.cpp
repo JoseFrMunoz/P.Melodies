@@ -256,6 +256,28 @@ void PMelodiesProcessor::copyActiveSlotToOther()
     setOtherSlotSound (sound::capture (*this));
 }
 
+namespace
+{
+juce::File& userPresetFolderOverride()
+{
+    static juce::File folder;
+    return folder;
+}
+} // namespace
+
+void PMelodiesProcessor::setUserPresetFolderForTesting (const juce::File& folder) { userPresetFolderOverride() = folder; }
+
+presets::Manager& PMelodiesProcessor::getPresets()
+{
+    if (presetManager == nullptr)
+    {
+        const auto folder = userPresetFolderOverride();
+        presetManager = folder == juce::File() ? std::make_unique<presets::Manager> (*this)
+                                               : std::make_unique<presets::Manager> (*this, folder);
+    }
+    return *presetManager;
+}
+
 void PMelodiesProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto tree = state.copyState();
