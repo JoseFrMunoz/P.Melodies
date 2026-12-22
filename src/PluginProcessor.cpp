@@ -6,6 +6,7 @@
 
 #include "PluginEditor.h"
 #include "Version.h"
+#include "core/SoundState.h"
 
 namespace pm
 {
@@ -210,6 +211,49 @@ int PMelodiesProcessor::getEqRangeIndex() const
         if (eqRangesDb[i] == range)
             return (int) i;
     return 1;
+}
+
+//==============================================================================
+int PMelodiesProcessor::getActiveSlot() const
+{
+    return state.state.getChildWithName (abSlotsType).getProperty (activeSlotProperty, 0) == juce::var (1) ? 1 : 0;
+}
+
+juce::ValueTree PMelodiesProcessor::getOtherSlotSound() const
+{
+    return state.state.getChildWithName (abSlotsType).getChildWithName (sound::soundType);
+}
+
+void PMelodiesProcessor::setOtherSlotSound (const juce::ValueTree& sound)
+{
+    auto slots = state.state.getOrCreateChildWithName (abSlotsType, nullptr);
+    slots.removeChild (slots.getChildWithName (sound::soundType), nullptr);
+    if (sound.isValid())
+        slots.appendChild (sound.createCopy(), nullptr);
+}
+
+void PMelodiesProcessor::switchToSlot (int slot)
+{
+    slot = juce::jlimit (0, 1, slot);
+    if (slot == getActiveSlot())
+        return;
+
+    history.flush(); // a change in progress belongs to the slot it was made in
+    const auto current = sound::capture (*this);
+    const auto other = getOtherSlotSound();
+    history.withoutRecording ([&]
+                              {
+                                  if (other.isValid())
+                                      sound::apply (*this, other);
+                              });
+    setOtherSlotSound (current);
+    state.state.getOrCreateChildWithName (abSlotsType, nullptr).setProperty (activeSlotProperty, slot, nullptr);
+}
+
+void PMelodiesProcessor::copyActiveSlotToOther()
+{
+    history.aboutToChange();
+    setOtherSlotSound (sound::capture (*this));
 }
 
 void PMelodiesProcessor::getStateInformation (juce::MemoryBlock& destData)

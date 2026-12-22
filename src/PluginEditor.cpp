@@ -74,6 +74,10 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     history.onChange = [this] { header.setUndoState (processor.getHistory().canUndo(), processor.getHistory().canRedo()); };
     history.onChange();
 
+    header.onSlotChosen = [this] (int slot) { processor.switchToSlot (slot); refresh(); };
+    header.onCopySlot = [this] { processor.copyActiveSlotToOther(); };
+    header.setActiveSlot (processor.getActiveSlot());
+
     root.addAndMakeVisible (header);
     root.addAndMakeVisible (chainPanel);
     root.addAndMakeVisible (modulePanel);
@@ -194,8 +198,21 @@ bool PMelodiesEditor::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    // Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on macOS).
     const auto mods = key.getModifiers();
+
+    // A and B choose the slot of the A/B comparison.
+    if (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())
+    {
+        const auto character = juce::CharacterFunctions::toUpperCase (key.getTextCharacter());
+        if (character == 'A' || character == 'B')
+        {
+            processor.switchToSlot (character == 'A' ? 0 : 1);
+            refresh();
+            return true;
+        }
+    }
+
+    // Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on macOS).
     if (mods.isCommandDown() && ! mods.isAltDown())
     {
         const auto code = juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
@@ -227,6 +244,8 @@ void PMelodiesEditor::refresh()
     modulePanel.refresh();
     chainPanel.refreshStatus();
     chainPanel.setOrder (processor.getChainOrder()); // a project loaded while open: the rows glide
+    if (header.getShownSlot() != processor.getActiveSlot())
+        header.setActiveSlot (processor.getActiveSlot());
 }
 
 } // namespace pm

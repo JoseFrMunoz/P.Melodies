@@ -61,11 +61,10 @@ public:
     std::function<void()> onChange;
 
     /**
-        A/B (§12): the slot a change was made in. Undoing a step made in the other slot switches
-        back to it first. Switching A/B itself is not a step.
+        Runs a change that is not a step (switching A/B): nothing it does is recorded. A/B (§12):
+        a step remembers the slot it was made in, and undoing it switches back to that slot first.
     */
-    std::function<int()> getActiveSlot;
-    std::function<void (int)> setActiveSlot;
+    void withoutRecording (const std::function<void()>& change);
 
 private:
     struct Snapshot
@@ -73,6 +72,7 @@ private:
         std::vector<float> values; // normalised, by parameter index
         juce::String chainOrder;
         sat::mod::Settings modulation;
+        juce::ValueTree otherSlot; // the inactive A/B slot (a copy)
     };
 
     struct Step
@@ -80,6 +80,7 @@ private:
         std::vector<std::pair<int, float>> before, after; // parameter index, normalised value
         std::optional<juce::String> chainBefore, chainAfter;
         std::optional<sat::mod::Settings> modulationBefore, modulationAfter;
+        std::optional<juce::ValueTree> otherSlotBefore, otherSlotAfter; // copying A to B
         int slot = 0;
     };
 

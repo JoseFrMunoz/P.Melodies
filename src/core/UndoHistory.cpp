@@ -38,6 +38,7 @@ UndoHistory::Snapshot UndoHistory::takeSnapshot() const
         s.values.push_back (p->getValue());
     s.chainOrder = chain::toText (processor.getChainOrder());
     s.modulation = processor.getSatModulation().get();
+    s.otherSlot = processor.getOtherSlotSound().createCopy();
     return s;
 }
 
@@ -49,7 +50,7 @@ void UndoHistory::open()
     openSnapshot = takeSnapshot();
     touched.clear();
     everyParameterTouched = false;
-    openSlot = getActiveSlot ? getActiveSlot() : 0;
+    openSlot = processor.getActiveSlot();
     startTimerHz (30);
 }
 
@@ -120,7 +121,14 @@ void UndoHistory::flush()
         step.modulationAfter = after.modulation;
     }
 
-    if (step.before.empty() && ! step.chainBefore.has_value() && ! step.modulationBefore.has_value())
+    if (! before.otherSlot.isEquivalentTo (after.otherSlot))
+    {
+        step.otherSlotBefore = before.otherSlot;
+        step.otherSlotAfter = after.otherSlot;
+    }
+
+    if (step.before.empty() && ! step.chainBefore.has_value() && ! step.modulationBefore.has_value()
+        && ! step.otherSlotBefore.has_value())
         return; // nothing changed (a click that set the same value)
 
     undoSteps.push_back (std::move (step));
@@ -134,8 +142,8 @@ void UndoHistory::apply (const Step& step, bool useBefore)
 {
     const juce::ScopedValueSetter<bool> guard (restoring, true);
 
-    if (getActiveSlot && setActiveSlot && getActiveSlot() != step.slot)
-        setActiveSlot (step.slot);
+    if (processor.getActiveSlot() != step.slot)
+        processor.switchToSlot (step.slot);
 
     for (const auto& [index, value] : useBefore ? step.before : step.after)
     {
@@ -148,6 +156,14 @@ void UndoHistory::apply (const Step& step, bool useBefore)
         processor.setChainOrder (chain::fromText (*order));
     if (const auto& modulation = useBefore ? step.modulationBefore : step.modulationAfter; modulation.has_value())
         processor.getSatModulation().set (*modulation);
+    if (const auto& other = useBefore ? step.otherSlotBefore : step.otherSlotAfter; other.has_value())
+        processor.setOtherSlotSound (*other);
+}
+
+void UndoHistory::withoutRecording (const std::function<void()>& change)
+{
+    const juce::ScopedValueSetter<bool> guard (restoring, true);
+    change();
 }
 
 void UndoHistory::undo()

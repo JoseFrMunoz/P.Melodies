@@ -39,6 +39,8 @@ public:
     static inline const juce::Identifier eqAnalyzerProperty { "eqAnalyzer" };
     static inline const juce::Identifier eqRangeProperty { "eqRange" };
     static inline const juce::Identifier chainOrderProperty { "chainOrder" };
+    static inline const juce::Identifier abSlotsType { "ABSlots" };
+    static inline const juce::Identifier activeSlotProperty { "activeSlot" };
 
     /** EQ analyser source, as in the selector: Pre, Post or Off. */
     enum class EqAnalyzer
@@ -146,6 +148,18 @@ public:
 
     /** What the saturation's modulation is doing now (sources, destinations), for the interface. */
     sat::mod::Monitor& getSaturationMonitor() noexcept { return engine.getSaturationModulation(); }
+
+    /**
+        A/B comparison (§12, phase 5 answer 5): two complete sounds. The active one is the plugin's
+        live state; the other is kept as a sound tree. Both are saved with the project, and the
+        slot last used is active on reopening. Message thread.
+    */
+    int getActiveSlot() const;               // 0 = A, 1 = B
+    void switchToSlot (int slot);            // not an undo step
+    void copyActiveSlotToOther();            // an undo step
+    /** The inactive slot's sound; invalid while it was never set (then it equals the active one). */
+    juce::ValueTree getOtherSlotSound() const;
+    void setOtherSlotSound (const juce::ValueTree& sound);
 
     /** Undo and redo (message thread; kept while the window is closed, not saved). */
     UndoHistory& getHistory() noexcept { return history; }

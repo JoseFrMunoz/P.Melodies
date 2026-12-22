@@ -16,16 +16,15 @@ HeaderBar::HeaderBar()
     presetMenu.setDisplayText ("Init / ", "Por defecto");
 
     for (auto* c : std::initializer_list<juce::Component*> { &previousPreset, &presetMenu, &nextPreset, &savePreset,
-                                                              &abSelector, &copyAToB })
+                                                              })
     {
         c->setEnabled (false);
         addAndMakeVisible (c);
     }
 
-    for (auto* b : { &previousPreset, &nextPreset, &savePreset, &copyAToB })
+    for (auto* b : { &previousPreset, &nextPreset, &savePreset })
         b->setTooltip (b->getTitle() + "\n" + comingLaterText());
     presetMenu.setTooltip ("Presets\n" + comingLaterText());
-    abSelector.setTooltip (juce::String (juce::CharPointer_UTF8 ("Comparaci\xc3\xb3n A/B\n")) + comingLaterText());
 
     settings.setTooltip (juce::String (juce::CharPointer_UTF8 ("Ajustes\nTama\xc3\xb1o de ventana, tema, calidad, clipper y tooltips.")));
     settings.onClick = [this]
@@ -50,6 +49,30 @@ HeaderBar::HeaderBar()
     addAndMakeVisible (undo);
     addAndMakeVisible (redo);
     setUndoState (false, false);
+
+    abSelector.setTooltip (juce::String (juce::CharPointer_UTF8 ("Comparaci\xc3\xb3n A/B\nDos versiones completas del sonido para "
+                                                                 "compararlas. Teclas A y B. Las dos se guardan con el proyecto.")));
+    abSelector.onChange = [this] (int slot)
+    {
+        if (onSlotChosen)
+            onSlotChosen (slot);
+    };
+    copyAToB.onClick = [this]
+    {
+        if (onCopySlot)
+            onCopySlot();
+    };
+    addAndMakeVisible (abSelector);
+    addAndMakeVisible (copyAToB);
+    setActiveSlot (0);
+}
+
+void HeaderBar::setActiveSlot (int slot)
+{
+    abSelector.setSelectedIndex (slot, juce::dontSendNotification);
+    const auto from = slot == 0 ? "A" : "B", to = slot == 0 ? "B" : "A";
+    copyAToB.setTitle (juce::String ("Copiar ") + from + " en " + to);
+    copyAToB.setTooltip (copyAToB.getTitle() + "\nPasa el sonido de " + from + " a " + to + ". Se puede deshacer.");
 }
 
 void HeaderBar::setUndoState (bool canUndo, bool canRedo)

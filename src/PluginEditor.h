@@ -54,6 +54,7 @@ public:
     ui::ChainPanel& getChainPanel() noexcept { return chainPanel; }
     ui::ModulePanel& getModulePanel() noexcept { return modulePanel; }
     ui::FooterBar& getFooter() noexcept { return footer; }
+    ui::HeaderBar& getHeader() noexcept { return header; }
     ui::SettingsOverlay* getSettings() noexcept { return settings.get(); }
     juce::Component& getRoot() noexcept { return root; }
     bool areTooltipsShown() const noexcept { return tooltips != nullptr; }

@@ -26,6 +26,12 @@ public:
     std::function<void()> onSettingsClicked;
     std::function<void (juce::Component& button)> onThemeClicked;
     std::function<void()> onUndo, onRedo;
+    std::function<void (int slot)> onSlotChosen;
+    std::function<void()> onCopySlot;
+
+    /** Shows which A/B slot is active (0 = A, 1 = B). */
+    void setActiveSlot (int slot);
+    int getShownSlot() const noexcept { return abSelector.getSelectedIndex(); }
 
     /** Undo and redo are dimmed when there is nothing to undo or redo. */
     void setUndoState (bool canUndo, bool canRedo);
