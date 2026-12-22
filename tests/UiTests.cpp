@@ -670,6 +670,39 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
         pm.selectModule (ModuleId::eq);
     }
 
+    // Distortion page as in design 04: Fuzz on a bass tone, then Bitcrusher and Downsample (04b, 04c).
+    {
+        setParameter (processor, param::id::distortionEnabled, 1.0f);
+        setParameter (processor, param::id::distType, (float) dsp::dist::Mode::fuzz);
+        setParameter (processor, param::id::distPreHp, 80.0f);
+        setParameter (processor, param::id::distPreLp, 12000.0f);
+        setParameter (processor, param::id::distDrive, 18.0f);
+        setParameter (processor, param::id::distMix, 60.0f);
+        setParameter (processor, param::id::distOutput, -4.0f);
+        setParameter (processor, param::id::distOversampling, 2.0f);
+        pm.selectModule (ModuleId::distortion);
+        const auto tone = makeSine (2, 9600, 110.0, 48000.0, 0.4f);
+        const auto show = [&] (const char* name)
+        {
+            runProcessor (processor, tone, blockSizes (tone.getNumSamples(), 512, 512));
+            pm.refresh();
+            pm.getChainPanel().refreshStatus();
+            savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), name);
+        };
+        show ("04-distorsion");
+
+        setParameter (processor, param::id::distType, (float) dsp::dist::Mode::bitcrusher);
+        setParameter (processor, param::id::distBits, 3.0f);
+        setParameter (processor, param::id::distDrive, 3.0f);
+        setParameter (processor, param::id::distMix, 100.0f);
+        show ("04b-distorsion-bitcrusher");
+
+        setParameter (processor, param::id::distType, (float) dsp::dist::Mode::downsample);
+        setParameter (processor, param::id::distRate, 1500.0f);
+        show ("04c-distorsion-downsample");
+        pm.selectModule (ModuleId::eq);
+    }
+
     // Component gallery: standard knobs with module colours, selector, dropdown, switch.
     {
         struct Gallery final : juce::Component

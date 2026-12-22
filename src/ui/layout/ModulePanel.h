@@ -6,6 +6,7 @@
 
 #include "core/Module.h"
 #include "ui/comp/CompPanel.h"
+#include "ui/dist/DistPanel.h"
 #include "ui/eq/EqPanel.h"
 #include "ui/sat/SatPanel.h"
 
@@ -23,8 +24,7 @@ namespace pm::ui
 
 /**
     Right panel: the selected module at full size. The EQ has its page since phase 1, the
-    compressor since phase 2 and the saturation since phase 3; the distortion shows its title
-    until phase 4.
+    compressor since phase 2, the saturation since phase 3 and the distortion since phase 4.
 */
 class ModulePanel final : public juce::Component
 {
@@ -46,6 +46,9 @@ public:
     /** The saturation page (always exists; visible while the saturation is selected). */
     SatPanel& getSatPanel() noexcept { return satPanel; }
 
+    /** The distortion page (always exists; visible while the distortion is selected). */
+    DistPanel& getDistPanel() noexcept { return distPanel; }
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -54,6 +57,7 @@ private:
     EqPanel eqPanel;
     CompPanel compPanel;
     SatPanel satPanel;
+    DistPanel distPanel;
 };
 
 } // namespace pm::ui

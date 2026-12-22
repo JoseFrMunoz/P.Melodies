@@ -35,6 +35,7 @@ src/
     eq/                    Página del EQ: gráfica, mini panel de la banda, editor de banda y analizador
     comp/                  Página del compresor: gráfico de niveles, curva y EQ del sidechain
     sat/                   Página de la saturación: pantalla de bandas, rejilla de estilos, editor de banda y modulación (fila de fuentes, editores, conexiones arrastrando o con clic derecho, ranuras)
+    dist/                  Página de la distorsión: tarjetas de modo, curva de transferencia y forma de onda
 tests/                   Tests Catch2 (se ejecutan en local y en CI)
 ```
 

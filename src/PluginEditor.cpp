@@ -39,8 +39,8 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
             return modulePanel.getCompPanel().chainStatus();
         if (id == ModuleId::saturation)
             return modulePanel.getSatPanel().chainStatus();
-        if (id != ModuleId::eq)
-            return "Activo";
+        if (id == ModuleId::distortion)
+            return modulePanel.getDistPanel().chainStatus();
         const auto bands = modulePanel.getEqPanel().getController().getNumActiveBands();
         return bands == 0 ? juce::String ("Sin bandas") : juce::String (bands) + (bands == 1 ? " banda" : " bandas");
     };

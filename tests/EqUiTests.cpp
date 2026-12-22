@@ -860,7 +860,8 @@ TEST_CASE ("EQ header: character, analyser and scale; chain row shows the band c
     CHECK (chain.getStatusText (ModuleId::eq) == "1 banda");
     ui.controller().createBand (FilterType::bell, 900.0, 2.0);
     CHECK (chain.getStatusText (ModuleId::eq) == "2 bandas");
-    CHECK (chain.getStatusText (ModuleId::distortion) == "Activo"); // until phase 4 (the saturation shows its bands since phase 3)
+    CHECK (chain.getStatusText (ModuleId::distortion) == "Hard clip"); // its mode since phase 4
+    CHECK (chain.getStatusText (ModuleId::compressor).startsWith ("Clean"));
     CHECK (chain.getStatusText (ModuleId::saturation) == "1 banda");
 }
 

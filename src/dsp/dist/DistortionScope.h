@@ -6,6 +6,8 @@
 
 #include "dsp/LockFreeFifo.h"
 
+#include <atomic>
+
 namespace pm::dsp::dist
 {
 
@@ -27,18 +29,18 @@ public:
     /** Allocates the FIFO: a quarter of a second at the given rate. Not real-time safe. */
     void prepare (double sampleRate)
     {
-        rate = sampleRate;
+        rate.store (sampleRate);
         fifo.prepare (juce::jmax (1024, juce::nextPowerOfTwo ((int) (0.25 * sampleRate))));
     }
 
     LockFreeFifo<ScopeFrame>& getFrames() noexcept { return fifo; }
 
-    /** Base sample rate of the frames (set in prepare()). */
-    double getSampleRate() const noexcept { return rate; }
+    /** Base sample rate of the frames (set in prepare(); read by the interface). */
+    double getSampleRate() const noexcept { return rate.load(); }
 
 private:
     LockFreeFifo<ScopeFrame> fifo;
-    double rate = 44100.0;
+    std::atomic<double> rate { 44100.0 };
 };
 
 } // namespace pm::dsp::dist

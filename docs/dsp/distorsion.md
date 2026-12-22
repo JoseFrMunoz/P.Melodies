@@ -70,10 +70,17 @@ Las curvas son funciones puras: la pantalla de la curva de transferencia usa el 
   Entonces la salida es la entrada bit a bit, aunque la calidad global encienda el oversampling, cuyos filtros cambiarían la señal un poco. El núcleo sigue calculando y ve la entrada una latencia del módulo antes de que llegue a la salida. Cuando algo pasa de 0 dBFS, la ruta procesada entra en 1 ms y ya está activa cuando llega el pico.
 - Por eso los **valores por defecto** (respuesta 10) no tocan una señal por debajo de 0 dBFS y solo recortan lo que pasa. Los tests lo comprueban con ruido a −8 dBFS (sus picos entre muestras tampoco llegan a 0 dBFS) a todas las calidades.
 
-## 7. Pantalla de forma de onda
+## 7. Pantallas (`src/ui/dist/`)
 
+**Curva de transferencia.** Usa las mismas funciones que el audio, con el drive y los bits del momento. El eje horizontal es la muestra de entrada de −1 a +1 (0 dBFS); la línea discontinua es la señal sin tocar. Se dibuja con cuatro puntos por píxel, para que los escalones del Bitcrusher salgan nítidos. Downsample dibuja el recorte que hace antes de retener (una recta con drive 0) y una nota: «Actúa en el tiempo: mira la forma de onda».
+
+**Forma de onda.**
 - El módulo que se oye envía, por la cola sin bloqueos de la fase 0 (`DistortionScope`), cada muestra de su entrada y de su salida, en mono (media de los canales) y alineadas en el tiempo.
-- La interfaz busca el punto de disparo: la entrada cruzando el cero hacia arriba.
+- La interfaz guarda el último cuarto de segundo y busca el disparo: el cruce más reciente de la entrada por cero hacia arriba que aún tenga 20 ms detrás. Con histéresis: solo cuenta tras haber bajado del −5 % de su pico, así el ruido alrededor de cero no mueve la imagen.
+- Una sola escala para las dos, con un 10 % de margen sobre el pico: se abre al momento y se cierra poco a poco.
+- **Congelada** mientras la entrada esté por debajo de −60 dBFS: la imagen termina en la última muestra con sonido. Lo que el módulo aún deja salir sin entrada (la cola del filtro de DC, por ejemplo) no se dibuja.
+- La entrada es la del módulo, antes de los filtros previos: con el Pre HP cerca de la frecuencia de la nota, la salida se ve adelantada respecto a la entrada. Es el desfase real del filtro.
+- Con otra página a la vista, las muestras se descartan.
 
 ## 8. Oversampling y aliasing
 
