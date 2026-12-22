@@ -27,10 +27,22 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
       modulePanel (p),
       footer (p)
 {
+    lookAndFeel.setTheme (ui::Theme::fromKey (ui::Preferences::get().getThemeKey()));
     setLookAndFeel (&lookAndFeel);
     setTitle ("P.Melodies");
+    ui::Preferences::get().addListener (this);
 
     header.onSettingsClicked = [this] { showSettings (! isShowingSettings()); };
+    header.onThemeClicked = [this] (juce::Component& button)
+    {
+        juce::Component::SafePointer<PMelodiesEditor> safeThis (this);
+        ui::HeaderBar::makeThemeMenu (getTheme().id, [safeThis] (ui::ThemeId id)
+                                      {
+                                          if (safeThis != nullptr)
+                                              safeThis->setTheme (id);
+                                      })
+            .showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&button).withParentComponent (this));
+    };
     footer.onQualityClicked = [this] { showSettings (true); };
     chainPanel.onModuleSelected = [this] (ModuleId id) { selectModule (id); };
     chainPanel.statusText = [this] (ModuleId id) -> juce::String
@@ -63,6 +75,7 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
 PMelodiesEditor::~PMelodiesEditor()
 {
     stopTimer();
+    ui::Preferences::get().removeListener (this);
     settings.reset();
     setLookAndFeel (nullptr);
 }
@@ -91,6 +104,25 @@ void PMelodiesEditor::selectModule (ModuleId id)
     processor.setSelectedModule (id);
     chainPanel.setSelectedModule (id);
     modulePanel.setModule (id);
+}
+
+void PMelodiesEditor::setTheme (ui::ThemeId id)
+{
+    ui::Preferences::get().setThemeKey (ui::Theme::get (id).key);
+    applyPreferences(); // in case the preference was already stored (no change notification)
+}
+
+void PMelodiesEditor::preferencesChanged() { applyPreferences(); }
+
+void PMelodiesEditor::applyPreferences()
+{
+    const auto key = ui::Preferences::get().getThemeKey();
+    const auto& theme = ui::Theme::fromKey (key);
+    if (&theme != &lookAndFeel.getTheme())
+    {
+        lookAndFeel.setTheme (theme);
+        sendLookAndFeelChange();
+    }
 }
 
 void PMelodiesEditor::showSettings (bool shouldShow)

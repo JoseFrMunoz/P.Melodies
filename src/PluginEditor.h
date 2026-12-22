@@ -9,6 +9,7 @@
 #include "ui/layout/HeaderBar.h"
 #include "ui/layout/ModulePanel.h"
 #include "ui/layout/SettingsPanel.h"
+#include "ui/Preferences.h"
 #include "ui/theme/LookAndFeel.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -25,7 +26,7 @@ class PMelodiesProcessor;
     the global section in the footer. The interface reads the audio thread's meters through
     atomics on a 30 Hz timer and never blocks the audio thread.
 */
-class PMelodiesEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class PMelodiesEditor final : public juce::AudioProcessorEditor, private juce::Timer, private ui::Preferences::Listener
 {
 public:
     explicit PMelodiesEditor (PMelodiesProcessor& processor);
@@ -39,6 +40,10 @@ public:
     bool isShowingSettings() const noexcept { return settings != nullptr; }
 
     void selectModule (ModuleId id);
+
+    /** Changes the look of every open P.Melodies window and remembers it (user preference). */
+    void setTheme (ui::ThemeId id);
+    const ui::Theme& getTheme() const noexcept { return lookAndFeel.getTheme(); }
 
     /** Follows the plugin (meters, chain order…). The timer calls it 30 times a second; public for tests. */
     void refresh();
@@ -54,6 +59,8 @@ public:
 
 private:
     void timerCallback() override;
+    void preferencesChanged() override;
+    void applyPreferences();
 
     PMelodiesProcessor& processor;
     ui::LookAndFeel lookAndFeel;

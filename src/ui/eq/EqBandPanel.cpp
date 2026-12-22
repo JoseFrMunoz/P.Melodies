@@ -241,6 +241,17 @@ void EqBandPanel::updateEnablement()
     slope->setEnabled (dsp::eq::usesSlope (b.settings.type));
 }
 
+void EqBandPanel::lookAndFeelChanged()
+{
+    if (band < 0)
+        return;
+    const auto accent = themeOf (*this).eqBandColour (band);
+    shapes.setAccentColour (accent);
+    for (auto* knob : { frequency.get(), gain.get(), q.get(), slope.get() })
+        if (knob != nullptr)
+            knob->setAccentColour (accent);
+}
+
 void EqBandPanel::paint (juce::Graphics& g)
 {
     const auto& theme = themeOf (*this);

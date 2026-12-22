@@ -362,14 +362,14 @@ void SatDisplay::paint (juce::Graphics& g)
         {
             const auto x = xForFrequency (crossovers[(size_t) j]);
             const auto active = j == hoveredCrossover || (drag == Drag::crossover && j == dragTarget);
-            g.setColour (active ? copper.brighter (0.3f) : copper);
+            g.setColour (active ? theme.emphasised (copper, 0.3f) : copper);
             g.drawLine (x, 0.0f, x, height, active ? 2.0f : 1.5f);
 
             const auto button = slopeButton (j);
             const auto hot = j == hoveredSlope || j == slopeMenuCrossover;
             g.setColour (hot ? c.elevatedHigh : c.elevated);
             g.fillRoundedRectangle (button, 4.0f);
-            g.setColour (hot ? copper.brighter (0.3f) : copper);
+            g.setColour (hot ? theme.emphasised (copper, 0.3f) : copper);
             g.drawRoundedRectangle (button.reduced (0.5f), 4.0f, 1.0f);
             drawSlopeIcon (g, button.reduced (6.0f, 5.0f), controller.getSlopeIndex (j), hot ? c.textBright : c.textSecondary);
 
@@ -399,7 +399,7 @@ void SatDisplay::paint (juce::Graphics& g)
 
             if (typedCrossover == j && crossoverEditor != nullptr)
                 continue;
-            g.setColour (active ? copper.brighter (0.4f) : copper.interpolatedWith (c.text, 0.25f));
+            g.setColour (active ? theme.emphasised (copper, 0.4f) : copper.interpolatedWith (c.text, 0.25f));
             g.setFont (theme.mono (10.0f));
             g.drawText (format::frequency (crossovers[(size_t) j]), crossoverLabel (j), juce::Justification::centredLeft, false);
         }

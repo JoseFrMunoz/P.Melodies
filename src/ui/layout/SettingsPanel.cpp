@@ -82,7 +82,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.fillAll (c.backdrop);
 
     const auto bounds = panel.toFloat();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 24, { 0, 8 }).drawForRectangle (g, panel);
+    juce::DropShadow (c.shadow, 24, { 0, 8 }).drawForRectangle (g, panel);
     g.setColour (c.panelRaised);
     g.fillRoundedRectangle (bounds, theme.metrics.radiusPanel);
     g.setColour (c.border);

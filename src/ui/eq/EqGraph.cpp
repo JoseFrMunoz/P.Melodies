@@ -761,7 +761,7 @@ void EqGraph::paint (juce::Graphics& g)
             }
             else
             {
-                set (b == hovered ? colour.brighter (0.3f) : colour);
+                set (b == hovered ? theme.emphasised (colour, 0.3f) : colour);
                 g.drawEllipse (circle, 1.6f);
                 set (c.text);
             }

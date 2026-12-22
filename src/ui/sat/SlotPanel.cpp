@@ -51,7 +51,7 @@ public:
         const auto& theme = themeOf (*this);
         const auto& c = theme.colours;
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (isMouseOver ? c.elevatedHigh.brighter (0.08f) : c.elevatedHigh);
+        g.setColour (isMouseOver ? theme.emphasised (c.elevatedHigh, 0.08f) : c.elevatedHigh);
         g.fillRoundedRectangle (r, 4.0f);
         g.setColour (isMouseOver ? c.borderHover : c.border);
         g.drawRoundedRectangle (r, 4.0f, 1.0f);

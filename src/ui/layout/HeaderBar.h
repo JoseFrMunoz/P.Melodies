@@ -7,6 +7,7 @@
 #include "ui/components/Buttons.h"
 #include "ui/components/Dropdown.h"
 #include "ui/components/SegmentedSelector.h"
+#include "ui/theme/Theme.h"
 
 #include <functional>
 
@@ -15,8 +16,7 @@ namespace pm::ui
 
 /**
     Top bar: logo, presets (previous, menu, next, save), A/B with copy, undo/redo, theme and
-    settings. In phase 0 only the settings button works; the rest is shown disabled and arrives
-    in phase 5 (decision §12).
+    settings. The controls still shown disabled arrive later in phase 5.
 */
 class HeaderBar final : public juce::Component
 {
@@ -24,8 +24,12 @@ public:
     HeaderBar();
 
     std::function<void()> onSettingsClicked;
+    std::function<void (juce::Component& button)> onThemeClicked;
 
     void setSettingsOpen (bool isOpen) { settings.setActive (isOpen); }
+
+    /** The menu of the theme button: the four looks, the current one ticked. */
+    static juce::PopupMenu makeThemeMenu (ThemeId current, std::function<void (ThemeId)> onChosen);
 
     void paint (juce::Graphics&) override;
     void resized() override;

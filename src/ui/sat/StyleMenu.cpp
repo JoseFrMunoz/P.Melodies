@@ -136,7 +136,7 @@ void StyleMenu::paint (juce::Graphics& g)
     const auto copper = theme.moduleColour (ModuleId::saturation);
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.setColour (c.shadow.withMultipliedAlpha (0.7f));
     g.fillRoundedRectangle (bounds.translated (0.0f, 4.0f), 10.0f);
     g.setColour (c.elevated);
     g.fillRoundedRectangle (bounds, 10.0f);

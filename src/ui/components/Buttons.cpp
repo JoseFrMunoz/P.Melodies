@@ -75,7 +75,7 @@ void PillButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isButton
     auto textColour = primary ? c.onAccent : on ? c.accent : (isMouseOver && enabled ? c.text : c.textSecondary);
 
     if (isButtonDown && enabled)
-        fill = fill.brighter (0.08f);
+        fill = theme.emphasised (fill, 0.08f);
 
     g.setColour (fill);
     g.fillRoundedRectangle (bounds, theme.metrics.radiusControl);

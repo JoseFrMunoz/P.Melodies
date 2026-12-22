@@ -346,7 +346,7 @@ void SatBandPopup::paint (juce::Graphics& g)
     const auto& c = theme.colours;
     const auto card = cardArea.toFloat();
 
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 14, { 0, 4 }).drawForRectangle (g, cardArea);
+    juce::DropShadow (c.shadow, 14, { 0, 4 }).drawForRectangle (g, cardArea);
     g.setColour (c.elevated);
     g.fillRoundedRectangle (card.reduced (0.5f), 8.0f);
     g.setColour (c.borderStrong);

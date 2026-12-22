@@ -112,7 +112,7 @@ void ChipSelector::paint (juce::Graphics& g)
         g.setColour (on ? colour : over ? c.borderHover : c.border);
         g.drawRoundedRectangle (chip, 5.0f, 1.0f);
 
-        g.setColour (on ? colour.brighter (0.35f) : over ? c.text : c.textSecondary);
+        g.setColour (on ? theme.emphasised (colour, 0.35f) : over ? c.text : c.textSecondary);
         g.drawText (options[i], chip, juce::Justification::centred, false);
     }
 }

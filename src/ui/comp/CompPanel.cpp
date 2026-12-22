@@ -79,15 +79,12 @@ CompPanel::CompPanel (PMelodiesProcessor& p)
 {
     setTitle ("Compresor");
     auto& state = processor.getState();
-    const auto steel = themeOf (*this).moduleColour (ModuleId::compressor);
-
     oversampling.attachTo (*state.getParameter (param::id::compOversampling));
     oversampling.setTooltip (text ("Oversampling\nProcesa el compresor a 2 o 4 veces la frecuencia de muestreo para reducir el "
                                    "aliasing de los cambios r\xc3\xa1pidos de ganancia. Si la calidad global es mayor, manda "
                                    "la global. La latencia del plugin no cambia."));
 
     styles.attachTo (*state.getParameter (param::id::compStyle));
-    styles.setAccentColour (steel);
     styles.setTooltips (styleHelp(), text ("Estilo\nTodos comparten threshold, ratio, knee y range; cambia c\xc3\xb3mo escuchan "
                                            "la se\xc3\xb1" "al y c\xc3\xb3mo reaccionan."));
 
@@ -95,7 +92,6 @@ CompPanel::CompPanel (PMelodiesProcessor& p)
     {
         const auto& spec = knobSpecs[i];
         knobs[i] = std::make_unique<Knob> (*state.getParameter (spec.id), spec.label);
-        knobs[i]->setAccentColour (steel);
         knobs[i]->setTooltip (text (spec.help));
         addAndMakeVisible (*knobs[i]);
     }
@@ -109,10 +105,8 @@ CompPanel::CompPanel (PMelodiesProcessor& p)
         findKnob (id)->setFormatter ([] (float v) { return format::milliseconds (v); });
     findKnob (param::id::compMakeup)->setFormatter (signedDb);
     findKnob (param::id::compMix)->setFormatter ([] (float v) { return format::percent (v); });
+    lookAndFeelChanged(); // accent colours of the current theme (again once inside the window)
 
-    graph.setAccentColour (steel);
-    curve.setAccentColour (steel);
-    sidechainEq.setAccentColour (steel);
 
     source.attachTo (*state.getParameter (param::id::compSidechain));
     source.setTooltip (text ("Fuente del sidechain\nInterno: el compresor escucha la propia se\xc3\xb1" "al. Externo: la que "
@@ -208,6 +202,17 @@ void CompPanel::refresh()
         shownSubtitle = s;
         repaint (headerArea);
     }
+}
+
+void CompPanel::lookAndFeelChanged()
+{
+    const auto steel = themeOf (*this).moduleColour (ModuleId::compressor);
+    styles.setAccentColour (steel);
+    for (auto& knob : knobs)
+        knob->setAccentColour (steel);
+    graph.setAccentColour (steel);
+    curve.setAccentColour (steel);
+    sidechainEq.setAccentColour (steel);
 }
 
 void CompPanel::paint (juce::Graphics& g)

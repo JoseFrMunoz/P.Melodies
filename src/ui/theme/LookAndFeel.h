@@ -47,7 +47,7 @@ private:
     const Theme* theme;
 };
 
-/** The theme of the editor a component belongs to (falls back to the default theme). */
+/** The theme of the editor a component belongs to (outside a window: the user's preferred theme). */
 const Theme& themeOf (const juce::Component& component);
 
 /** Lays out "title\nbody" tooltip text. */

@@ -70,7 +70,7 @@ public:
         const auto& c = theme.colours;
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
         const auto on = getToggleState();
-        g.setColour (on ? colour : (isMouseOver ? c.elevatedHigh.brighter (0.08f) : c.elevatedHigh));
+        g.setColour (on ? colour : (isMouseOver ? theme.emphasised (c.elevatedHigh, 0.08f) : c.elevatedHigh));
         g.fillRoundedRectangle (r, 5.0f);
         if (! on)
         {
@@ -747,6 +747,12 @@ void SourceEditor::refresh()
             repaint (threshold->getBounds().expanded (8));
         }
     }
+}
+
+void SourceEditor::lookAndFeelChanged()
+{
+    for (auto& knob : knobs)
+        knob->setAccentColour (themeOf (*this).modulationColour (source));
 }
 
 void SourceEditor::paint (juce::Graphics& g)

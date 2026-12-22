@@ -4,6 +4,8 @@
 
 #include "ui/theme/LookAndFeel.h"
 
+#include "ui/Preferences.h"
+
 namespace pm::ui
 {
 
@@ -169,7 +171,8 @@ const Theme& themeOf (const juce::Component& component)
     if (auto* lnf = dynamic_cast<const LookAndFeel*> (&component.getLookAndFeel()))
         return lnf->getTheme();
 
-    return Theme::dark();
+    // Not inside a window yet (a component being built): the look the user chose.
+    return Theme::fromKey (Preferences::get().getThemeKey());
 }
 
 } // namespace pm::ui

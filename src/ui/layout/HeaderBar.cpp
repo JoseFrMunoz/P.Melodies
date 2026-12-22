@@ -16,13 +16,13 @@ HeaderBar::HeaderBar()
     presetMenu.setDisplayText ("Init / ", "Por defecto");
 
     for (auto* c : std::initializer_list<juce::Component*> { &previousPreset, &presetMenu, &nextPreset, &savePreset,
-                                                              &abSelector, &copyAToB, &undo, &redo, &themeButton })
+                                                              &abSelector, &copyAToB, &undo, &redo })
     {
         c->setEnabled (false);
         addAndMakeVisible (c);
     }
 
-    for (auto* b : { &previousPreset, &nextPreset, &savePreset, &copyAToB, &undo, &redo, &themeButton })
+    for (auto* b : { &previousPreset, &nextPreset, &savePreset, &copyAToB, &undo, &redo })
         b->setTooltip (b->getTitle() + "\n" + comingLaterText());
     presetMenu.setTooltip ("Presets\n" + comingLaterText());
     abSelector.setTooltip (juce::String (juce::CharPointer_UTF8 ("Comparaci\xc3\xb3n A/B\n")) + comingLaterText());
@@ -34,6 +34,27 @@ HeaderBar::HeaderBar()
             onSettingsClicked();
     };
     addAndMakeVisible (settings);
+
+    themeButton.setTooltip (juce::String (juce::CharPointer_UTF8 ("Tema de aspecto\nOscuro, Claro, Ne\xc3\xb3n o Vintage. Se guarda para todas las instancias.")));
+    themeButton.onClick = [this]
+    {
+        if (onThemeClicked)
+            onThemeClicked (themeButton);
+    };
+    addAndMakeVisible (themeButton);
+}
+
+juce::PopupMenu HeaderBar::makeThemeMenu (ThemeId current, std::function<void (ThemeId)> onChosen)
+{
+    juce::PopupMenu menu;
+    for (int i = 0; i < numThemes; ++i)
+    {
+        const auto id = (ThemeId) i;
+        menu.addItem (juce::PopupMenu::Item (Theme::get (id).name)
+                          .setTicked (id == current)
+                          .setAction ([onChosen, id] { onChosen (id); }));
+    }
+    return menu;
 }
 
 void HeaderBar::paint (juce::Graphics& g)

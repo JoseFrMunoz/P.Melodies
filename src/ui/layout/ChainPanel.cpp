@@ -76,7 +76,7 @@ void ModuleRow::paint (juce::Graphics& g)
 
     if (dragging)
     {
-        juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 12, { 0, 4 }).drawForRectangle (g, getLocalBounds().reduced (4));
+        juce::DropShadow (c.shadow.withMultipliedAlpha (0.9f), 12, { 0, 4 }).drawForRectangle (g, getLocalBounds().reduced (4));
         g.setColour (c.elevatedHigh);
         g.fillRoundedRectangle (bounds, radius);
         g.setColour (c.accent);

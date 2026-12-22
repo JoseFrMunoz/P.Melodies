@@ -191,7 +191,7 @@ public:
                 dim.addRoundedRectangle (panel.anchorOf (t.target).toFloat().expanded (6.0f), 10.0f);
         if (auto* chip = panel.modulationRow.findChip (source))
             dim.addRoundedRectangle ((chip->getBounds() + panel.modulationRow.getPosition()).toFloat(), 8.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.setColour (theme.colours.backdrop.withMultipliedAlpha (0.92f)); // about 55 % black in "Oscuro"
         g.fillPath (dim);
 
         const float dashes[] = { 3.0f, 3.0f };
@@ -734,6 +734,14 @@ void SatPanel::refresh()
         repaint (headerArea);
         repaint (card);
     }
+}
+
+void SatPanel::lookAndFeelChanged()
+{
+    const auto copper = themeOf (*this).moduleColour (ModuleId::saturation);
+    for (auto& knob : knobs)
+        if (knob != nullptr)
+            knob->setAccentColour (copper);
 }
 
 void SatPanel::paint (juce::Graphics& g)

@@ -53,8 +53,6 @@ DistPanel::DistPanel (PMelodiesProcessor& p) : processor (p), oversampling (para
 {
     setTitle (text ("Distorsi\xc3\xb3n"));
     auto& state = processor.getState();
-    const auto colour = themeOf (*this).moduleColour (ModuleId::distortion);
-
     oversampling.attachTo (*state.getParameter (param::id::distOversampling));
     oversampling.setTooltip (text ("Oversampling\nProcesa la distorsi\xc3\xb3n a 2, 4 u 8 veces la frecuencia de muestreo para "
                                    "reducir el aliasing (tonos falsos). En Bitcrusher y Downsample, Off es la versi\xc3\xb3n "
@@ -62,18 +60,16 @@ DistPanel::DistPanel (PMelodiesProcessor& p) : processor (p), oversampling (para
                                    "no cambia."));
 
     modes.attachTo (*state.getParameter (param::id::distType));
-    modes.setAccentColour (colour);
-    curve.setAccentColour (colour);
-    wave.setAccentColour (colour);
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         const auto& spec = knobSpecs[i];
         knobs[i] = std::make_unique<Knob> (*state.getParameter (spec.id), spec.label);
-        knobs[i]->setAccentColour (colour);
         knobs[i]->setTooltip (text (spec.help));
         addAndMakeVisible (*knobs[i]);
     }
+
+    lookAndFeelChanged(); // accent colours of the current theme (again once inside the window)
 
     const auto hertz = [] (float v) { return format::frequency (v); };
     findKnob (param::id::distPreHp)->setFormatter (hertz);
@@ -150,6 +146,16 @@ void DistPanel::refresh()
         shownSubtitle = s;
         repaint (headerArea);
     }
+}
+
+void DistPanel::lookAndFeelChanged()
+{
+    const auto colour = themeOf (*this).moduleColour (ModuleId::distortion);
+    modes.setAccentColour (colour);
+    curve.setAccentColour (colour);
+    wave.setAccentColour (colour);
+    for (auto& knob : knobs)
+        knob->setAccentColour (colour);
 }
 
 void DistPanel::paint (juce::Graphics& g)

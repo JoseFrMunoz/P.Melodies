@@ -78,21 +78,33 @@ TEST_CASE ("Theme: text and controls are readable (WCAG 2.1 contrast)", "[ui][th
         return (std::max (la, lb) + 0.05) / (std::min (la, lb) + 0.05);
     };
 
-    const auto& c = ui::Theme::dark().colours;
-    // Normal text needs 4.5:1, on every surface it is drawn on.
-    for (const auto surface : { c.window, c.background, c.panel, c.panelRaised, c.elevated })
+    for (int i = 0; i < ui::numThemes; ++i)
     {
-        CHECK (contrast (c.text, surface) >= 4.5);
-        CHECK (contrast (c.textSecondary, surface) >= 4.5);
-        CHECK (contrast (c.textMuted, surface) >= 4.5);
-    }
-    CHECK (contrast (c.onAccent, c.accent) >= 4.5); // text on accent buttons
-    // Graphical elements (curves, knob arcs, module colours) need 3:1 against the background.
-    for (const auto surface : { c.background, c.panel })
-    {
-        CHECK (contrast (c.accent, surface) >= 3.0);
-        for (const auto colour : c.module)
-            CHECK (contrast (colour, surface) >= 3.0);
+        const auto& theme = ui::Theme::get ((ui::ThemeId) i);
+        const auto& c = theme.colours;
+        INFO ("Theme " << theme.key);
+
+        // Normal text needs 4.5:1, on every surface it is drawn on.
+        for (const auto surface : { c.window, c.background, c.panel, c.panelRaised, c.elevated })
+        {
+            CHECK (contrast (c.text, surface) >= 4.5);
+            CHECK (contrast (c.textSecondary, surface) >= 4.5);
+            CHECK (contrast (c.textMuted, surface) >= 4.5);
+        }
+        CHECK (contrast (c.onAccent, c.accent) >= 4.5); // text on accent buttons
+        // Graphical elements (curves, knob arcs, module, band and modulation colours) need 3:1
+        // against the surfaces graphs are drawn on.
+        for (const auto surface : { c.window, c.background, c.panel })
+        {
+            CHECK (contrast (c.accent, surface) >= 3.0);
+            CHECK (contrast (c.axisText, surface) >= 3.0);
+            CHECK (contrast (c.modFollower, surface) >= 3.0);
+            CHECK (contrast (c.modGenerator, surface) >= 3.0);
+            for (const auto colour : c.module)
+                CHECK (contrast (colour, surface) >= 3.0);
+            for (const auto colour : c.eqBand)
+                CHECK (contrast (colour, surface) >= 3.0);
+        }
     }
 }
 

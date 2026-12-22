@@ -113,6 +113,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
     static constexpr int displayHeight = 162;
     static constexpr int modulationRowHeight = 40;

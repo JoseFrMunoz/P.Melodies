@@ -453,7 +453,7 @@ void EqBandPopup::paint (juce::Graphics& g)
     const auto card = cardArea.toFloat();
 
     // Shadow, card and the arrow towards the point.
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 16, { 0, 5 }).drawForRectangle (g, cardArea);
+    juce::DropShadow (c.shadow, 16, { 0, 5 }).drawForRectangle (g, cardArea);
     g.setColour (c.elevated);
     g.fillRoundedRectangle (card.reduced (0.5f), 9.0f);
     g.setColour (c.borderStrong);

@@ -171,7 +171,7 @@ void DistModeCards::paint (juce::Graphics& g)
         g.setColour (on ? colour : over ? c.borderHover : c.border);
         g.drawRoundedRectangle (card, theme.metrics.radiusCard, 1.0f);
 
-        const auto ink = on ? colour.brighter (0.35f) : over ? c.text : c.textSecondary;
+        const auto ink = on ? theme.emphasised (colour, 0.35f) : over ? c.text : c.textSecondary;
         const auto content = card.withSizeKeepingCentre (card.getWidth(), 30.0f + 4.0f + 14.0f);
         auto icon = iconOf (i);
         icon.applyTransform (juce::AffineTransform::translation (content.getCentreX() - 20.0f, content.getY()));
