@@ -341,17 +341,15 @@ TEST_CASE ("Settings: quality selectors and clipper are bound to the parameters"
     pm.showSettings (true);
     REQUIRE (pm.isShowingSettings());
 
-    // The selectors of the settings panel (the EQ page has its own).
-    juce::Component* overlay = nullptr;
-    for (auto* child : pm.getChildren())
-        if (dynamic_cast<ui::SettingsOverlay*> (child) != nullptr)
-            overlay = child;
+    // The quality selectors of the settings panel (the window size selector is not a parameter).
+    auto* overlay = pm.getSettings();
     REQUIRE (overlay != nullptr);
 
     std::vector<ui::SegmentedSelector*> selectors;
     forEachDescendant (*overlay, [&] (juce::Component& c)
                        {
-                           if (auto* s = dynamic_cast<ui::SegmentedSelector*> (&c); s != nullptr && s->isEnabled())
+                           if (auto* s = dynamic_cast<ui::SegmentedSelector*> (&c);
+                               s != nullptr && s->isEnabled() && s != &overlay->getWindowSizeSelector())
                                selectors.push_back (s);
                        });
     REQUIRE (selectors.size() == 2);

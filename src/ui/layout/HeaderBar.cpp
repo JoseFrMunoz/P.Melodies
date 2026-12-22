@@ -27,7 +27,7 @@ HeaderBar::HeaderBar()
     presetMenu.setTooltip ("Presets\n" + comingLaterText());
     abSelector.setTooltip (juce::String (juce::CharPointer_UTF8 ("Comparaci\xc3\xb3n A/B\n")) + comingLaterText());
 
-    settings.setTooltip ("Ajustes\nCalidad del oversampling y clipper de seguridad.");
+    settings.setTooltip (juce::String (juce::CharPointer_UTF8 ("Ajustes\nTama\xc3\xb1o de ventana, tema, calidad, clipper y tooltips.")));
     settings.onClick = [this]
     {
         if (onSettingsClicked)

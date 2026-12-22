@@ -22,8 +22,10 @@ namespace pm
 class PMelodiesProcessor;
 
 /**
-    Plugin window (1000 × 512): header, chain panel on the left, selected module on the right and
-    the global section in the footer. The interface reads the audio thread's meters through
+    Plugin window (1000 × 512 at 100 %): header, chain panel on the left, selected module on the
+    right and the global section in the footer. Everything lives in one root component laid out
+    at the base size and scaled as a whole to the window size the user chose (75–150 %).
+     The interface reads the audio thread's meters through
     atomics on a 30 Hz timer and never blocks the audio thread.
 */
 class PMelodiesEditor final : public juce::AudioProcessorEditor, private juce::Timer, private ui::Preferences::Listener
@@ -52,6 +54,9 @@ public:
     ui::ChainPanel& getChainPanel() noexcept { return chainPanel; }
     ui::ModulePanel& getModulePanel() noexcept { return modulePanel; }
     ui::FooterBar& getFooter() noexcept { return footer; }
+    ui::SettingsOverlay* getSettings() noexcept { return settings.get(); }
+    juce::Component& getRoot() noexcept { return root; }
+    bool areTooltipsShown() const noexcept { return tooltips != nullptr; }
 
     static constexpr int baseWidth = 1000;
     static constexpr int baseHeight = 512;
@@ -65,12 +70,13 @@ private:
     PMelodiesProcessor& processor;
     ui::LookAndFeel lookAndFeel;
 
+    juce::Component root; // all the interface, at the base size; scaled to the window
     ui::HeaderBar header;
     ui::ChainPanel chainPanel;
     ui::ModulePanel modulePanel;
     ui::FooterBar footer;
     std::unique_ptr<ui::SettingsOverlay> settings;
-    juce::TooltipWindow tooltips { this, 600 };
+    std::unique_ptr<juce::TooltipWindow> tooltips; // none while the user turns tooltips off
 
     double lastRefresh = 0.0;
 

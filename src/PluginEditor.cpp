@@ -32,6 +32,11 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     setTitle ("P.Melodies");
     ui::Preferences::get().addListener (this);
 
+    // Knob value bubbles and other floating labels go into the root, so they scale with it.
+    root.getProperties().set (ui::overlayHostProperty, true);
+    root.setInterceptsMouseClicks (false, true);
+    addAndMakeVisible (root);
+
     header.onSettingsClicked = [this] { showSettings (! isShowingSettings()); };
     header.onThemeClicked = [this] (juce::Component& button)
     {
@@ -41,7 +46,7 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
                                           if (safeThis != nullptr)
                                               safeThis->setTheme (id);
                                       })
-            .showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&button).withParentComponent (this));
+            .showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&button));
     };
     footer.onQualityClicked = [this] { showSettings (true); };
     chainPanel.onModuleSelected = [this] (ModuleId id) { selectModule (id); };
@@ -59,14 +64,16 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     chainPanel.setOrder (processor.getChainOrder());
     chainPanel.onOrderChanged = [this] (const chain::Order& order) { processor.setChainOrder (order); };
 
-    addAndMakeVisible (header);
-    addAndMakeVisible (chainPanel);
-    addAndMakeVisible (modulePanel);
-    addAndMakeVisible (footer);
+    root.addAndMakeVisible (header);
+    root.addAndMakeVisible (chainPanel);
+    root.addAndMakeVisible (modulePanel);
+    root.addAndMakeVisible (footer);
 
     selectModule (processor.getSelectedModule());
 
-    setSize (baseWidth, baseHeight);
+    applyPreferences();
+    if (getWidth() == 0)
+        setSize (baseWidth, baseHeight);
 
     lastRefresh = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (refreshRateHz);
@@ -77,6 +84,7 @@ PMelodiesEditor::~PMelodiesEditor()
     stopTimer();
     ui::Preferences::get().removeListener (this);
     settings.reset();
+    tooltips.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -88,7 +96,9 @@ void PMelodiesEditor::paint (juce::Graphics& g)
 void PMelodiesEditor::resized()
 {
     const auto& m = lookAndFeel.getTheme().metrics;
-    auto area = getLocalBounds();
+    root.setBounds (0, 0, baseWidth, baseHeight);
+    root.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) baseWidth));
+    auto area = root.getLocalBounds();
 
     header.setBounds (area.removeFromTop (m.headerHeight));
     footer.setBounds (area.removeFromBottom (m.footerHeight));
@@ -96,7 +106,7 @@ void PMelodiesEditor::resized()
     modulePanel.setBounds (area);
 
     if (settings != nullptr)
-        settings->setBounds (getLocalBounds().withTrimmedTop (m.headerHeight));
+        settings->setBounds (root.getLocalBounds().withTrimmedTop (m.headerHeight));
 }
 
 void PMelodiesEditor::selectModule (ModuleId id)
@@ -116,13 +126,22 @@ void PMelodiesEditor::preferencesChanged() { applyPreferences(); }
 
 void PMelodiesEditor::applyPreferences()
 {
-    const auto key = ui::Preferences::get().getThemeKey();
+    const auto& preferences = ui::Preferences::get();
+    const auto key = preferences.getThemeKey();
     const auto& theme = ui::Theme::fromKey (key);
     if (&theme != &lookAndFeel.getTheme())
     {
         lookAndFeel.setTheme (theme);
         sendLookAndFeelChange();
     }
+
+    const auto scale = preferences.getWindowScalePercent();
+    const auto width = baseWidth * scale / 100, height = baseHeight * scale / 100;
+    if (getWidth() != width || getHeight() != height)
+        setSize (width, height);
+
+    if (preferences.areTooltipsEnabled() != (tooltips != nullptr))
+        tooltips = preferences.areTooltipsEnabled() ? std::make_unique<juce::TooltipWindow> (&root, 600) : nullptr;
 }
 
 void PMelodiesEditor::showSettings (bool shouldShow)
@@ -143,7 +162,7 @@ void PMelodiesEditor::showSettings (bool shouldShow)
                                                      safeThis->showSettings (false);
                                              });
         };
-        addAndMakeVisible (*settings);
+        root.addAndMakeVisible (*settings);
         resized();
         settings->grabKeyboardFocus();
     }

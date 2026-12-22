@@ -25,19 +25,101 @@ juce::RangedAudioParameter& parameter (PMelodiesProcessor& p, const char* id)
 
 constexpr int padding = 14;
 constexpr int rowLabelWidth = 110;
-constexpr int qualityTop = 62;
-constexpr int safetyTop = 168;
+constexpr int sizeTop = 50;     // section tops, from the panel's top edge
+constexpr int themeTop = 112;
+constexpr int qualityTop = 200;
+constexpr int safetyTop = 294;
+constexpr int labelGap = 20;    // from a section label to its controls
+
+juce::StringArray windowSizeOptions()
+{
+    juce::StringArray options;
+    for (const auto percent : Preferences::windowScales)
+        options.add (juce::String (percent) + " %");
+    return options;
+}
+
+int indexOfScale (int percent)
+{
+    int index = 0;
+    for (const auto scale : Preferences::windowScales)
+    {
+        if (scale == percent)
+            return index;
+        ++index;
+    }
+    return 1;
+}
 } // namespace
 
+//==============================================================================
+ThemeCard::ThemeCard (ThemeId themeId) : juce::Button (Theme::get (themeId).name), id (themeId)
+{
+    setTooltip (Theme::get (id).name + "\n" + Theme::get (id).description);
+}
+
+void ThemeCard::paintButton (juce::Graphics& g, bool isMouseOver, bool)
+{
+    const auto& current = themeOf (*this);
+    const auto& c = current.colours;
+    const auto& shown = Theme::get (id);
+    const auto selected = current.id == id;
+    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+
+    g.setColour (selected ? c.elevated : c.panel);
+    g.fillRoundedRectangle (bounds, current.metrics.radiusCard);
+    g.setColour (selected ? c.accent : isMouseOver ? c.borderHover : c.border);
+    g.drawRoundedRectangle (bounds, current.metrics.radiusCard, selected ? 1.5f : 1.0f);
+
+    // Three swatches: background, panel, accent of the look it stands for.
+    constexpr float swatch = 12.0f, gap = 2.0f;
+    auto x = bounds.getCentreX() - (3.0f * swatch + 2.0f * gap) * 0.5f;
+    for (const auto colour : { shown.colours.background, shown.colours.text, shown.colours.accent })
+    {
+        const juce::Rectangle<float> r (x, bounds.getY() + 9.0f, swatch, swatch);
+        g.setColour (colour);
+        g.fillRoundedRectangle (r, 2.5f);
+        g.setColour (c.borderHover);
+        g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.0f);
+        x += swatch + gap;
+    }
+
+    g.setColour (selected ? c.text : c.textSecondary);
+    g.setFont (current.ui (11.0f, Weight::medium));
+    g.drawText (shown.name, bounds.withTrimmedTop (24.0f).withTrimmedBottom (4.0f), juce::Justification::centred, false);
+}
+
+//==============================================================================
+
 SettingsOverlay::SettingsOverlay (PMelodiesProcessor& p)
-    : realtimeQuality (param::realtimeQualityChoices()),
+    : windowSize (windowSizeOptions()),
+      realtimeQuality (param::realtimeQualityChoices()),
       offlineQuality (param::offlineQualityChoices()),
       clipperSwitch (text ("Clipper de seguridad")),
       ceiling (parameter (p, param::id::clipperCeiling), "Techo", Knob::Style::valueOnly),
+      tooltipsSwitch (text ("Tooltips de ayuda")),
       repositoryLink ("Ver en GitHub", juce::URL (info::repositoryUrl))
 {
     setTitle ("Ajustes");
     setWantsKeyboardFocus (true);
+
+    auto& preferences = Preferences::get();
+    windowSize.setTooltip (text ("Tama\xc3\xb1o de ventana\nPara todas las instancias de P.Melodies."));
+    windowSize.onChange = [] (int index) { Preferences::get().setWindowScalePercent (Preferences::windowScales[index]); };
+
+    for (int i = 0; i < numThemes; ++i)
+    {
+        auto& card = themeCards[(size_t) i];
+        card = std::make_unique<ThemeCard> ((ThemeId) i);
+        card->onClick = [id = card->id] { Preferences::get().setThemeKey (Theme::get (id).key); };
+        addAndMakeVisible (*card);
+    }
+
+    tooltipsSwitch.setTooltip (text ("Tooltips de ayuda\nLas explicaciones que aparecen al dejar el rat\xc3\xb3n sobre un control."));
+    tooltipsSwitch.onClick = [this] { Preferences::get().setTooltipsEnabled (tooltipsSwitch.getToggleState()); };
+
+    preferencesChanged();
+    preferences.addListener (this);
 
     realtimeQuality.attachTo (parameter (p, param::id::qualityRealtime));
     realtimeQuality.setTooltip (text ("Al reproducir\nOversampling m\xc3\xadnimo de los m\xc3\xb3" "dulos mientras suena el proyecto."));
@@ -55,12 +137,21 @@ SettingsOverlay::SettingsOverlay (PMelodiesProcessor& p)
 
     repositoryLink.setFont (themeOf (*this).ui (11.0f), false, juce::Justification::centredLeft);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &closeButton, &realtimeQuality, &offlineQuality, &clipperSwitch,
-                                                              &ceiling, &repositoryLink })
+    for (auto* c : std::initializer_list<juce::Component*> { &closeButton, &windowSize, &realtimeQuality, &offlineQuality,
+                                                              &clipperSwitch, &ceiling, &tooltipsSwitch, &repositoryLink })
         addAndMakeVisible (c);
 }
 
-SettingsOverlay::~SettingsOverlay() = default;
+SettingsOverlay::~SettingsOverlay() { Preferences::get().removeListener (this); }
+
+void SettingsOverlay::preferencesChanged()
+{
+    const auto& preferences = Preferences::get();
+    windowSize.setSelectedIndex (indexOfScale (preferences.getWindowScalePercent()), juce::dontSendNotification);
+    tooltipsSwitch.setToggleState (preferences.areTooltipsEnabled(), juce::dontSendNotification);
+    for (auto& card : themeCards)
+        card->repaint();
+}
 
 juce::Rectangle<int> SettingsOverlay::getPanelBounds() const
 {
@@ -102,8 +193,10 @@ void SettingsOverlay::paint (juce::Graphics& g)
                     juce::Justification::centredLeft, false);
     };
 
+    sectionLabel ("TAMA\xc3\x91O DE VENTANA", sizeTop);
+    sectionLabel ("TEMA", themeTop);
     sectionLabel ("CALIDAD (OVERSAMPLING GLOBAL)", qualityTop);
-    sectionLabel ("SEGURIDAD", safetyTop);
+    sectionLabel ("SEGURIDAD Y AYUDA", safetyTop);
 
     g.setColour (c.textSecondary);
     g.setFont (theme.ui (12.0f));
@@ -135,13 +228,23 @@ void SettingsOverlay::resized()
         const auto size = selector.getPreferredBounds();
         selector.setBounds (inner.getX() + rowLabelWidth + 8, panel.getY() + y, size.getWidth(), size.getHeight());
     };
-    selectorRow (realtimeQuality, qualityTop + 22);
-    selectorRow (offlineQuality, qualityTop + 22 + 34);
+    const auto sizeBounds = windowSize.getPreferredBounds();
+    windowSize.setBounds (inner.getX(), panel.getY() + sizeTop + labelGap, sizeBounds.getWidth(), sizeBounds.getHeight());
+
+    constexpr int cardGap = 6, cardHeight = 46;
+    const auto cardWidth = (inner.getWidth() - cardGap * (numThemes - 1)) / numThemes;
+    for (int i = 0; i < numThemes; ++i)
+        themeCards[(size_t) i]->setBounds (inner.getX() + i * (cardWidth + cardGap), panel.getY() + themeTop + labelGap, cardWidth, cardHeight);
+
+    selectorRow (realtimeQuality, qualityTop + labelGap);
+    selectorRow (offlineQuality, qualityTop + labelGap + 34);
 
     const auto switchSize = clipperSwitch.getPreferredBounds();
-    clipperSwitch.setBounds (inner.getX(), panel.getY() + safetyTop + 22, switchSize.getWidth(), 20);
+    clipperSwitch.setBounds (inner.getX(), panel.getY() + safetyTop + labelGap, switchSize.getWidth(), 20);
     const auto ceilingSize = ceiling.getPreferredBounds();
-    ceiling.setBounds (inner.getRight() - ceilingSize.getWidth() - 10, panel.getY() + safetyTop + 23, ceilingSize.getWidth() + 10, 18);
+    ceiling.setBounds (inner.getRight() - ceilingSize.getWidth() - 10, panel.getY() + safetyTop + labelGap + 1, ceilingSize.getWidth() + 10, 18);
+    const auto tooltipsSize = tooltipsSwitch.getPreferredBounds();
+    tooltipsSwitch.setBounds (inner.getX(), panel.getY() + safetyTop + labelGap + 28, tooltipsSize.getWidth(), 20);
 
     repositoryLink.setBounds (inner.getX() - 2, inner.getBottom() - 22, 90, 20);
 }

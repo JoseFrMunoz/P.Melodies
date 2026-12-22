@@ -115,7 +115,8 @@ Las peticiones que llegan durante el *pre-roll* reinician el cambio con el orden
 ## Interfaz
 
 - `ui::Theme` contiene todos los colores, fuentes y medidas. Ningún componente tiene colores fijos: los lee del tema a través de `ui::LookAndFeel`, así que el tema se puede cambiar en caliente. Hay cuatro (fase 5): Oscuro (por defecto), Claro, Neón y Vintage. Los paneles que guardan un color de acento lo vuelven a leer en `lookAndFeelChanged()`, y un componente que aún no está dentro de la ventana usa el tema elegido por el usuario.
-- `ui::Preferences` guarda las preferencias del usuario, comunes a todas las instancias y fuera del proyecto: tema (y, más adelante en la fase 5, tamaño de ventana y tooltips). Es un XML en la carpeta de datos de aplicación (`P.Melodies/preferences.xml`) que se escribe en cada cambio; al cambiar el tema en una ventana, las demás ventanas abiertas cambian a la vez. Los tests usan un archivo temporal.
+- `ui::Preferences` guarda las preferencias del usuario, comunes a todas las instancias y fuera del proyecto: tema, tamaño de ventana (75, 100, 125 o 150 % de 1000 × 512) y tooltips. Es un XML en la carpeta de datos de aplicación (`P.Melodies/preferences.xml`) que se escribe en cada cambio; al cambiar el tema en una ventana, las demás ventanas abiertas cambian a la vez. Los tests usan un archivo temporal.
+- El editor coloca toda la interfaz en un componente raíz de 1000 × 512 y lo escala entero con una transformación: el diseño no cambia con el tamaño de ventana. Las burbujas de valor de los mandos se añaden a esa raíz (propiedad `pmOverlayHost`) para escalar con ella.
 - Fuentes embebidas: Inter (interfaz), JetBrains Mono (valores) y Space Grotesk (títulos). Sus licencias están en `licenses/`.
 
 ## Tests y CI

@@ -519,7 +519,12 @@ void Knob::showBubble()
     if (style != Style::standard)
         return; // the value is already visible next to the control
 
-    auto* host = findParentComponentOfClass<juce::AudioProcessorEditor>();
+    juce::Component* host = nullptr;
+    for (auto* parent = getParentComponent(); parent != nullptr && host == nullptr; parent = parent->getParentComponent())
+        if (parent->getProperties().contains (overlayHostProperty))
+            host = parent;
+    if (host == nullptr)
+        host = findParentComponentOfClass<juce::AudioProcessorEditor>();
     if (host == nullptr)
         host = dynamic_cast<juce::AudioProcessorEditor*> (getTopLevelComponent());
     if (host == nullptr)

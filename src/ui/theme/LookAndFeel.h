@@ -50,6 +50,12 @@ private:
 /** The theme of the editor a component belongs to (outside a window: the user's preferred theme). */
 const Theme& themeOf (const juce::Component& component);
 
+/**
+    Floating labels (knob value bubbles…) are added to the nearest ancestor with this property
+    (the editor's root, which carries the window scale), or else to the editor itself.
+*/
+inline const juce::Identifier overlayHostProperty ("pmOverlayHost");
+
 /** Lays out "title\nbody" tooltip text. */
 juce::TextLayout layoutTooltip (const Theme& theme, const juce::String& text, float maxWidth);
 
