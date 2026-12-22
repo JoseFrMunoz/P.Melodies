@@ -5,6 +5,7 @@
 #include "ui/comp/CompPanel.h"
 
 #include "PluginProcessor.h"
+#include "ui/ModuleInfo.h"
 #include "core/ValueFormat.h"
 #include "ui/theme/LookAndFeel.h"
 
@@ -231,7 +232,7 @@ void CompPanel::paint (juce::Graphics& g)
     g.setFont (titleFont);
     g.drawText ("Compresor", header.removeFromLeft ((int) std::ceil (textWidth (titleFont, "Compresor"))),
                 juce::Justification::centredLeft, false);
-    header.removeFromLeft (10);
+    header.removeFromLeft (10 + infoButtonSpace); // the "i" of the module (ModulePanel)
     g.setColour (c.textMuted);
     g.setFont (theme.ui (12.0f));
     g.drawText (subtitle(), header.withRight (oversamplingLabel.getX() - 8), juce::Justification::centredLeft, true);

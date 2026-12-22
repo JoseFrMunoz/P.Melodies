@@ -72,6 +72,28 @@ Diferencia con el prototipo analógico, con bandas hasta fs/8 (6 kHz a 48 kHz) y
 - **Frente al bilineal:** una campana de +12 dB a 10 kHz, Q 1, a 44,1 kHz se desvía menos de 0,6 dB de la analógica entre 14 y 20 kHz. La bilineal clásica se desvía más de 2 dB (test «near Nyquist the curve does not cramp»).
 - **Bandas muy cerca de Nyquist:** la frecuencia se limita a 0,475·fs (§4). Allí ningún filtro de 2.º orden sigue del todo a la analógica.
 
+## Descripción para el usuario
+
+Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/module_help.py` lo convierte en `src/ui/ModuleHelp.cpp`: el primer párrafo es la entrada; cada viñeta `- **Nombre:** texto` es un apartado, y las viñetas sangradas `- *Nombre:* texto`, sus opciones.
+
+**EQ** quita o realza zonas de frecuencia con hasta 8 bandas. Sin bandas no cambia nada, y no añade latencia.
+
+- **Crear una banda:** doble clic en un hueco de la gráfica. Nace en ese punto: campana en el centro, shelf o corte cerca de los extremos y notch si haces clic abajo del todo.
+- **Mover una banda:** arrastra su punto: a los lados cambia la frecuencia y arriba o abajo, la ganancia. Con Ctrl, en pasos finos. La rueda cambia la Q (en los cortes, la pendiente; con Ctrl, la Q; con Mayús, en pasos finos).
+- **Mini panel:** al pasar el ratón por una banda aparece encima, con su forma, el solo, el bypass y la ×. Doble clic en el punto para escribir los valores. Abajo, el editor de la banda seleccionada tiene los mismos controles con knobs.
+- **Formas:**
+  - *Campana:* sube o baja una zona alrededor de la frecuencia; la Q marca lo ancha que es.
+  - *Shelf grave y Shelf agudo:* sube o baja todo lo que queda por debajo o por encima.
+  - *Corte de graves y Corte de agudos:* quitan lo que queda por debajo o por encima. La pendiente va de 6 a 96 dB/oct y la Q es la resonancia del borde.
+  - *Notch:* quita una franja muy estrecha (un zumbido, una resonancia).
+  - *Pasa-banda:* deja solo la zona de alrededor.
+  - *Tilt shelf:* inclina todo el espectro: más agudos y menos graves, o al revés.
+- **Solo:** escuchas solo la zona que toca la banda (en los cortes, lo que quitan). En el mini panel, mantenlo pulsado y arrastra a los lados para buscar por el espectro; al soltar, se apaga.
+- **Bypass y eliminar:** el bypass deja la banda sin efecto sin borrarla (también Alt+clic en su punto). La × o la tecla Supr la quitan.
+- **Carácter:** *Clean* es transparente; *Subtle* añade una saturación suave tipo transformador y *Warm*, una más marcada tipo válvula. A niveles normales es muy sutil.
+- **Analizador:** muestra el espectro de la entrada (Pre) o de la salida (Post) del EQ, o nada.
+- **Escala:** ±6, ±12 o ±30 dB en la gráfica. Si llevas una banda más allá, pasa sola a la siguiente.
+
 ## Referencias
 
 - M. Vicanek, *Matched Second Order Digital Filters*, 2016 (base phi, ajuste de tres puntos con polos por invarianza al impulso, inversión del realce).

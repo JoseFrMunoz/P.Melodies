@@ -7,6 +7,7 @@
 #include "ui/layout/ChainPanel.h"
 #include "ui/layout/FooterBar.h"
 #include "ui/layout/HeaderBar.h"
+#include "ui/layout/InfoCard.h"
 #include "ui/layout/ModulePanel.h"
 #include "ui/layout/PresetBrowser.h"
 #include "ui/layout/SettingsPanel.h"
@@ -16,6 +17,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
+#include <optional>
 
 namespace pm
 {
@@ -46,6 +48,13 @@ public:
     void showPresetBrowser (bool shouldShow, bool saving = false);
     bool isShowingPresetBrowser() const noexcept { return presetBrowser != nullptr; }
 
+    /** The information card of a module over the window, or none. */
+    void showInfoCard (std::optional<ModuleId> module);
+    ui::InfoCard* getInfoCard() noexcept { return infoCard.get(); }
+
+    /** Closes the settings, the preset browser and the information card. */
+    void closeOverlays();
+
     void selectModule (ModuleId id);
 
     /** Changes the look of every open P.Melodies window and remembers it (user preference). */
@@ -74,7 +83,7 @@ private:
     void preferencesChanged() override;
     void applyPreferences();
     void refreshPresetName();
-    void closeOverlayLater (bool settingsOverlay);
+    void closeOverlaysLater();
 
     PMelodiesProcessor& processor;
     ui::LookAndFeel lookAndFeel;
@@ -86,6 +95,7 @@ private:
     ui::FooterBar footer;
     std::unique_ptr<ui::SettingsOverlay> settings;
     std::unique_ptr<ui::PresetBrowser> presetBrowser;
+    std::unique_ptr<ui::InfoCard> infoCard;
     std::unique_ptr<juce::TooltipWindow> tooltips; // none while the user turns tooltips off
 
     double lastRefresh = 0.0;

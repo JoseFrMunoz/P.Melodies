@@ -32,6 +32,10 @@ public:
     explicit ModulePanel (PMelodiesProcessor& processor);
 
     void setModule (ModuleId id);
+
+    /** The "i" next to the page's title: opens the module's information card. */
+    std::function<void (ModuleId)> onInfoClicked;
+    juce::Button& getInfoButton() noexcept { return infoButton; }
     ModuleId getModule() const noexcept { return module; }
 
     /** 30 times a second from the editor. */
@@ -51,13 +55,17 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
 private:
+    void placeInfoButton();
+
     ModuleId module = ModuleId::eq;
     EqPanel eqPanel;
     CompPanel compPanel;
     SatPanel satPanel;
     DistPanel distPanel;
+    IconButton infoButton { juce::String (juce::CharPointer_UTF8 ("Informaci\xc3\xb3n del m\xc3\xb3" "dulo")), icons::Icon::info, 15.0f };
 };
 
 } // namespace pm::ui

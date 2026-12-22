@@ -5,6 +5,7 @@
 #include "ui/eq/EqPanel.h"
 
 #include "PluginProcessor.h"
+#include "ui/ModuleInfo.h"
 #include "ui/theme/LookAndFeel.h"
 
 namespace pm::ui
@@ -88,7 +89,7 @@ void EqPanel::paint (juce::Graphics& g)
     g.setColour (c.text);
     g.setFont (titleFont);
     g.drawText ("EQ", header.removeFromLeft ((int) std::ceil (textWidth (titleFont, "EQ"))), juce::Justification::centredLeft, false);
-    header.removeFromLeft (10);
+    header.removeFromLeft (10 + infoButtonSpace); // the "i" of the module (ModulePanel)
     g.setColour (c.textMuted);
     g.setFont (theme.ui (12.0f));
     g.drawText (subtitle(), header.withRight (characterLabel.getX() - 8), juce::Justification::centredLeft, true);

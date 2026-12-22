@@ -152,9 +152,11 @@ entrada ─ retardo (20 ms) ─ × ganancia × makeup ─ mezcla con la entrada 
 
 ## 8. Descripción para el usuario
 
-Texto para el futuro botón de información del módulo (§13, 2026-11-12).
+Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/module_help.py` lo convierte en `src/ui/ModuleHelp.cpp`: el primer párrafo es la entrada; cada viñeta `- **Nombre:** texto` es un apartado, y las viñetas sangradas `- *Nombre:* texto`, sus opciones.
 
-- **Estilos.** Todos usan los mismos threshold, ratio, knee y range; cambian cómo escuchan la señal y cómo reaccionan:
+**Compresor** controla el volumen: baja lo que pasa del umbral para que el sonido quede más igualado, más pegado o con más pegada, según el estilo.
+
+- **Estilos:** todos usan los mismos threshold, ratio, knee y range; cambian cómo escuchan la señal y cómo reaccionan.
   - *Clean:* preciso y limpio; los tiempos son los de los knobs.
   - *Classic:* como los compresores antiguos, escucha en parte su propia salida. Cuanto más comprime, más rápido reacciona, y tras una compresión larga vuelve más despacio.
   - *Opto:* lento y muy suave, con una rodilla más ancha. Tras una compresión larga, la mitad de la reducción tarda mucho en volver.
@@ -163,10 +165,17 @@ Texto para el futuro botón de información del módulo (§13, 2026-11-12).
   - *Bus:* nivel medio, algo de realimentación y release en dos etapas: el «pegamento» de grupos y buses.
   - *Punch:* deja pasar el principio de cada golpe y recupera rápido, para dar pegada.
   - *Pumping:* el release vuelve despacio al principio y rápido al final, con un bombeo marcado; más aún con Hold.
-- **Threshold a 0 dB** (el valor por defecto): el compresor solo toca lo que pase de 0 dBFS; todo lo demás sale idéntico. Para comprimir la música, baja el threshold.
-- **Auto-gain:** sube la salida lo que se calcula a partir del threshold, el ratio y el knee, para que los niveles a medio camino entre el threshold y 0 dBFS suenen igual. No sube y baja con la música. El Makeup se suma encima.
+- **Threshold:** el nivel a partir del cual comprime. A 0 dB (por defecto) solo toca lo que pase de 0 dBFS y todo lo demás sale idéntico: para comprimir la música, bájalo.
+- **Ratio:** cuánto comprime lo que pasa del umbral. A 4:1, 4 dB por encima salen como 1 dB; a partir de unos 20:1 actúa como un limitador.
+- **Knee:** suaviza la entrada en la compresión: con 0 empieza de golpe en el umbral; con más, poco a poco alrededor de él.
+- **Range:** la reducción máxima. Con valores bajos, el compresor nunca baja más de eso, aunque la señal siga subiendo.
+- **Attack y Release:** lo rápido que empieza a comprimir y lo rápido que suelta. Un attack lento deja pasar el principio de cada golpe.
 - **Auto-release:** el release se alarga tras compresiones largas y se mantiene corto tras golpes sueltos. El knob Release escala el efecto.
-- **Estéreo:** los dos canales reciben siempre la misma reducción, así que la imagen no se mueve.
+- **Hold:** espera antes de empezar a soltar.
 - **Lookahead:** el compresor ve la señal hasta 20 ms antes de que llegue, así que puede reaccionar antes de un golpe. La latencia del plugin es siempre la misma, aunque el lookahead esté a 0.
+- **Makeup y Auto-gain:** el Makeup sube la salida a mano. El Auto-gain la sube lo que se calcula a partir del threshold, el ratio y el knee, para que los niveles a medio camino entre el threshold y 0 dBFS suenen igual; no sube y baja con la música. El Makeup se suma encima.
+- **Mix:** mezcla la señal comprimida con la original (compresión en paralelo).
+- **Estéreo:** los dos canales reciben siempre la misma reducción, así que la imagen no se mueve.
 - **Sidechain:** por defecto, el compresor escucha la propia señal; con «Externo», la que FL Studio le mande por el sidechain (por ejemplo un bombo). Su EQ quita graves (por defecto, por debajo de 80 Hz), agudos o realza una zona, para que el compresor reaccione a lo que interesa.
 - **Escuchar:** sustituye la salida por lo que oye el compresor, ya filtrado. Un clic lo deja activado; mantenerlo pulsado lo activa solo mientras se pulsa.
+- **Oversampling:** calcula el compresor a 2 o 4 veces la frecuencia de muestreo, para que los ataques muy rápidos no ensucien los agudos.

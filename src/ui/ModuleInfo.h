@@ -33,6 +33,9 @@ inline ModuleInfo moduleInfo (ModuleId id)
     return { "?", "?", 0 };
 }
 
+/** Room left after a module page's title for its information button (ModulePanel draws it). */
+inline constexpr int infoButtonSpace = 26;
+
 /** Text shown for controls that arrive in a later phase. */
 inline juce::String comingLaterText()
 {

@@ -233,12 +233,14 @@ Medido en el Xeon de 2,1 GHz de la sesión de desarrollo. El plugin completo, es
 
 ## 12. Descripción para el usuario
 
-Texto para el futuro botón de información del módulo (§13, 2026-11-12).
+Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/module_help.py` lo convierte en `src/ui/ModuleHelp.cpp`: el primer párrafo es la entrada; cada viñeta `- **Nombre:** texto` es un apartado, y las viñetas sangradas `- *Nombre:* texto`, sus opciones.
+
+**Saturación multibanda** divide el sonido en hasta 6 bandas y satura cada una con su estilo: da calor, cuerpo o brillo solo donde hace falta.
 
 - **Bandas:** de 1 a 6. «+ Banda» divide la banda seleccionada por la mitad, y un doble clic en la pantalla divide la banda justo ahí (a 1/3 de octava como mínimo de sus bordes); en los dos casos la nueva copia sus ajustes. Para quitar una, usa la × de su mini panel o la tecla Supr; la vecina ocupa su hueco. Con varias bandas a drive 0 el sonido no cambia.
 - **Mini panel de banda:** arriba de la banda bajo el cursor (o de la seleccionada), donde estaba su nombre, como el del EQ. Lleva el estilo (abre la rejilla), y a su derecha el solo (un clic lo deja puesto, mantenerlo lo hace momentáneo) y el bypass; al final, la ×. Debajo, el drive y el nivel: doble clic para escribirlos. La rueda sobre él cambia el drive, como sobre la banda.
 - **Crossovers:** se arrastran por su línea o por su frecuencia; con doble clic en ellos se escribe la frecuencia. Siempre quedan al menos a 1/3 de octava. Cada uno tiene su pendiente (6, 12, 24 o 48 dB/oct) en el botón de mitad de su línea: un clic las muestra y la rueda las recorre. La pendiente marca cuánto se solapan las dos bandas vecinas. Con cualquier pendiente, las bandas sin procesar suman la señal original.
-- **Estilo:** cada banda tiene uno de 15, en 6 familias:
+- **Estilo:** cada banda tiene uno de 15, en 6 familias. Con drive 0, ningún estilo cambia el sonido.
   - *Cinta:* redondea los picos y quita algo de agudos al apretar.
   - *Válvula:* añade armónicos pares, cálidos.
   - *Transformador:* satura más los graves y da cuerpo.
@@ -246,7 +248,6 @@ Texto para el futuro botón de información del módulo (§13, 2026-11-12).
   - *Clipper:* recorta los picos, con la esquina redondeada o seca.
   - *Amp:* un preamplificador con más medios.
 
-  Con drive 0, ningún estilo cambia el sonido.
 - **Drive:** cuánto se empuja la banda contra la curva. El volumen se compensa solo, así que subirlo cambia sobre todo el carácter. También se cambia arrastrando arriba o abajo dentro de la banda o con la rueda (con Mayús, en pasos finos).
 - **Mix:** mezcla la banda saturada con la limpia.
 - **Feedback y Frec. FB:** devuelven la salida de la banda a su entrada por un filtro que resuena en Frec. FB. Al 100 % puede sostener un pitido mientras suena la música; al parar, se apaga en menos de un segundo.
@@ -255,7 +256,11 @@ Texto para el futuro botón de información del módulo (§13, 2026-11-12).
 - **Nivel:** volumen de salida de la banda. También se cambia arrastrando el punto de su línea en la pantalla.
 - **Solo y Bypass:** el solo deja oír solo esa banda (puede haber varias). Un clic lo deja activado; mantenerlo pulsado lo activa solo mientras lo pulsas. No se guarda. El bypass deja la banda sin procesar; se guarda y se puede automatizar.
 - **Oversampling:** procesa la saturación a 2, 4 u 8 veces la frecuencia de muestreo para reducir el aliasing. Si la calidad global es mayor, manda la global. La latencia del plugin no cambia.
-- **Modulación:** se explica cuando llegue su interfaz (siguiente paso de la fase 3).
+- **Modulación:** mueve los mandos solos, siguiendo al sonido. «+ Modulación» añade una fuente (hasta 4 de cada tipo); por defecto no hay ninguna.
+  - *Seguidor de envolvente:* sigue el volumen de la entrada, del sidechain o de una banda. Attack y release marcan lo rápido que sube y baja; en modo Transitorio solo responde a los golpes. Escuchar te deja oír lo que recibe.
+  - *Generador de envolvente:* dibuja una curva (delay, attack, decay, sustain, hold y release, con su curvatura) cada vez que su señal pasa del threshold. Con «Sustain neutro», mientras se mantiene no cambia nada.
+  - *Conectar:* arrastra la ficha de la fuente a un mando, a un crossover o al nivel de una banda, o haz clic derecho en el mando. Cada conexión tiene signo, cantidad, interruptor y ×, y su cantidad puede modularla otra fuente.
+  - *Dónde se guarda:* con el proyecto, los presets, el A/B y el deshacer. No se automatiza desde FL Studio.
 
 ## 13. Modulación
 

@@ -50,6 +50,7 @@ PMelodiesEditor::PMelodiesEditor (PMelodiesProcessor& p)
     };
     footer.onQualityClicked = [this] { showSettings (true); };
     chainPanel.onModuleSelected = [this] (ModuleId id) { selectModule (id); };
+    modulePanel.onInfoClicked = [this] (ModuleId id) { showInfoCard (id); };
     chainPanel.statusText = [this] (ModuleId id) -> juce::String
     {
         if (id == ModuleId::compressor)
@@ -109,6 +110,7 @@ PMelodiesEditor::~PMelodiesEditor()
     ui::Preferences::get().removeListener (this);
     settings.reset();
     presetBrowser.reset();
+    infoCard.reset();
     tooltips.reset();
     setLookAndFeel (nullptr);
 }
@@ -134,6 +136,8 @@ void PMelodiesEditor::resized()
         settings->setBounds (root.getLocalBounds().withTrimmedTop (m.headerHeight));
     if (presetBrowser != nullptr)
         presetBrowser->setBounds (root.getLocalBounds().withTrimmedTop (m.headerHeight));
+    if (infoCard != nullptr)
+        infoCard->setBounds (root.getLocalBounds().withTrimmedTop (m.headerHeight));
 }
 
 void PMelodiesEditor::selectModule (ModuleId id)
@@ -178,9 +182,9 @@ void PMelodiesEditor::showSettings (bool shouldShow)
 
     if (shouldShow)
     {
-        showPresetBrowser (false);
+        closeOverlays();
         settings = std::make_unique<ui::SettingsOverlay> (processor);
-        settings->onClose = [this] { closeOverlayLater (true); };
+        settings->onClose = [this] { closeOverlaysLater(); };
         root.addAndMakeVisible (*settings);
         resized();
         settings->grabKeyboardFocus();
@@ -193,19 +197,41 @@ void PMelodiesEditor::showSettings (bool shouldShow)
     header.setSettingsOpen (shouldShow);
 }
 
-void PMelodiesEditor::closeOverlayLater (bool settingsOverlay)
+void PMelodiesEditor::closeOverlaysLater()
 {
     // Deferred: the overlay may be inside one of its own callbacks.
     juce::Component::SafePointer<PMelodiesEditor> safeThis (this);
-    juce::MessageManager::callAsync ([safeThis, settingsOverlay]
+    juce::MessageManager::callAsync ([safeThis]
                                      {
-                                         if (safeThis == nullptr)
-                                             return;
-                                         if (settingsOverlay)
-                                             safeThis->showSettings (false);
-                                         else
-                                             safeThis->showPresetBrowser (false);
+                                         if (safeThis != nullptr)
+                                             safeThis->closeOverlays();
                                      });
+}
+
+void PMelodiesEditor::closeOverlays()
+{
+    showSettings (false);
+    showPresetBrowser (false);
+    showInfoCard (std::nullopt);
+}
+
+void PMelodiesEditor::showInfoCard (std::optional<ModuleId> module)
+{
+    if (! module.has_value())
+    {
+        infoCard.reset();
+        return;
+    }
+    if (infoCard != nullptr && infoCard->getModule() == *module)
+        return;
+
+    showSettings (false);
+    showPresetBrowser (false);
+    infoCard = std::make_unique<ui::InfoCard> (*module);
+    infoCard->onClose = [this] { closeOverlaysLater(); };
+    root.addAndMakeVisible (*infoCard);
+    resized();
+    infoCard->grabKeyboardFocus();
 }
 
 void PMelodiesEditor::showPresetBrowser (bool shouldShow, bool saving)
@@ -213,8 +239,9 @@ void PMelodiesEditor::showPresetBrowser (bool shouldShow, bool saving)
     if (shouldShow && presetBrowser == nullptr)
     {
         showSettings (false);
+        showInfoCard (std::nullopt);
         presetBrowser = std::make_unique<ui::PresetBrowser> (processor.getPresets());
-        presetBrowser->onClose = [this] { closeOverlayLater (false); };
+        presetBrowser->onClose = [this] { closeOverlaysLater(); };
         presetBrowser->onPresetLoaded = [this]
         {
             refresh();
@@ -243,14 +270,25 @@ void PMelodiesEditor::refreshPresetName()
 bool PMelodiesEditor::keyPressed (const juce::KeyPress& key)
 {
     // Esc closes menus and panels. No shortcut ever saves a preset (spec §8.2).
-    if (key == juce::KeyPress::escapeKey && (isShowingSettings() || isShowingPresetBrowser()))
+    if (key == juce::KeyPress::escapeKey && (isShowingSettings() || isShowingPresetBrowser() || infoCard != nullptr))
     {
-        showSettings (false);
-        showPresetBrowser (false);
+        closeOverlays();
         return true;
     }
 
     const auto mods = key.getModifiers();
+
+    // 1–4 open the modules in the order the chain shows them.
+    if (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())
+    {
+        const auto character = key.getTextCharacter();
+        if (character >= '1' && character <= '0' + numModules)
+        {
+            closeOverlays();
+            selectModule (processor.getChainOrder()[(size_t) (character - '1')]);
+            return true;
+        }
+    }
 
     // A and B choose the slot of the A/B comparison.
     if (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())

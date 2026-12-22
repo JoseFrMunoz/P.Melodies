@@ -110,15 +110,20 @@ Las curvas son funciones puras: la pantalla de la curva de transferencia usa el 
 
 ## 11. Descripción para el usuario
 
-Para el botón de información de §13, con palabras propias.
+Es el texto de la tarjeta «i» del módulo (respuesta 8 de la fase 5). `tools/module_help.py` lo convierte en `src/ui/ModuleHelp.cpp`: el primer párrafo es la entrada; cada viñeta `- **Nombre:** texto` es un apartado, y las viñetas sangradas `- *Nombre:* texto`, sus opciones.
 
 **Distorsión** ensucia toda la señal con uno de seis modos. Elige el modo en las tarjetas, sube el **Drive** para empujar la señal contra él y dosifícalo con **Mix**.
 
-- **Hard clip:** recorta en seco lo que pasa de 0 dBFS. Con más drive, la onda se vuelve cuadrada: agresivo y con pegada.
-- **Foldback:** lo que pasa del techo se dobla hacia dentro. Da agudos metálicos y digitales que cambian mucho con el drive.
-- **Rectificador:** da la vuelta a la parte negativa de la onda. Suena una octava más arriba, áspero y con cuerpo. Actúa siempre, también sin drive.
-- **Fuzz:** saturación fuerte y asimétrica, como un pedal de transistor. Con mucho drive, casi cuadrada.
-- **Bitcrusher:** reduce los bits. Por debajo de unos 10 se oye grano; con 1 a 4, ruido roto.
-- **Downsample:** baja la frecuencia de muestreo. Quita agudos y añade tonos metálicos que no estaban.
-
-**Pre HP** y **Pre LP** eligen qué parte del sonido se distorsiona: por ejemplo, una 808 sin su subgrave. La parte seca del Mix queda intacta. **Tono** oscurece o abrillanta el resultado. **Salida** ajusta el volumen final: subir el drive sube el volumen, y se compensa aquí. **Oversampling** reduce los tonos falsos (aliasing) de los modos más duros; en Bitcrusher y Downsample, **Off** es la versión más cruda.
+- **Modos:**
+  - *Hard clip:* recorta en seco lo que pasa de 0 dBFS. Con más drive, la onda se vuelve cuadrada: agresivo y con pegada.
+  - *Foldback:* lo que pasa del techo se dobla hacia dentro. Da agudos metálicos y digitales que cambian mucho con el drive.
+  - *Rectificador:* da la vuelta a la parte negativa de la onda. Suena una octava más arriba, áspero y con cuerpo. Actúa siempre, también sin drive.
+  - *Fuzz:* saturación fuerte y asimétrica, como un pedal de transistor. Con mucho drive, casi cuadrada.
+  - *Bitcrusher:* reduce los bits (knob Bits). Por debajo de unos 10 se oye grano; con 1 a 4, ruido roto.
+  - *Downsample:* baja la frecuencia de muestreo (knob Rate). Quita agudos y añade tonos metálicos que no estaban.
+- **Drive:** cuánto se empuja la señal contra el modo. La curva de la izquierda muestra la forma y la onda de la derecha, lo que sale.
+- **Pre HP y Pre LP:** eligen qué parte del sonido se distorsiona: por ejemplo, una 808 sin su subgrave. La parte seca del Mix queda intacta.
+- **Tono:** oscurece o abrillanta el resultado.
+- **Mix:** mezcla la señal distorsionada con la original.
+- **Salida:** ajusta el volumen final: subir el drive sube el volumen, y se compensa aquí.
+- **Oversampling:** reduce los tonos falsos (aliasing) de los modos más duros; en Bitcrusher y Downsample, Off es la versión más cruda.

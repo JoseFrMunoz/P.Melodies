@@ -5,6 +5,7 @@
 #include "ui/sat/SatPanel.h"
 
 #include "PluginProcessor.h"
+#include "ui/ModuleInfo.h"
 #include "core/SatModulationStore.h"
 #include "core/ValueFormat.h"
 #include "ui/Icons.h"
@@ -760,7 +761,7 @@ void SatPanel::paint (juce::Graphics& g)
     g.setColour (c.text);
     g.setFont (titleFont);
     g.drawText (title, header.removeFromLeft ((int) std::ceil (textWidth (titleFont, title))), juce::Justification::centredLeft, false);
-    header.removeFromLeft (10);
+    header.removeFromLeft (10 + infoButtonSpace); // the "i" of the module (ModulePanel)
     g.setColour (c.textMuted);
     g.setFont (theme.ui (12.0f));
     g.drawText (subtitle(), header.withRight (oversamplingLabel.getX() - 8), juce::Justification::centredLeft, true);

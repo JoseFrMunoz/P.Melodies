@@ -789,5 +789,11 @@ TEST_CASE ("Snapshot of the interface for visual review", "[.snapshot]")
     savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "08-presets-save");
     pm.showPresetBrowser (false);
 
+    pm.selectModule (ModuleId::saturation);
+    savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "09-info-button");
+    pm.showInfoCard (ModuleId::saturation);
+    savePng (pm.createComponentSnapshot (pm.getLocalBounds(), true, 2.0f), "10-info-card");
+    pm.showInfoCard (std::nullopt);
+
     processor.editorBeingDeleted (editor.get());
 }

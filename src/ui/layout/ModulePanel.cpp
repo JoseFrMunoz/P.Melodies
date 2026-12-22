@@ -16,6 +16,14 @@ ModulePanel::ModulePanel (PMelodiesProcessor& processor) : eqPanel (processor), 
     addChildComponent (compPanel);
     addChildComponent (satPanel);
     addChildComponent (distPanel);
+
+    infoButton.setTooltip (juce::String (juce::CharPointer_UTF8 ("Informaci\xc3\xb3n\nQu\xc3\xa9 hace este m\xc3\xb3" "dulo y cada uno de sus controles.")));
+    infoButton.onClick = [this]
+    {
+        if (onInfoClicked)
+            onInfoClicked (module);
+    };
+    addAndMakeVisible (infoButton); // above the pages
     setModule (ModuleId::eq);
 }
 
@@ -27,6 +35,8 @@ void ModulePanel::setModule (ModuleId id)
     compPanel.setVisible (id == ModuleId::compressor);
     satPanel.setVisible (id == ModuleId::saturation);
     distPanel.setVisible (id == ModuleId::distortion);
+    infoButton.toFront (false);
+    placeInfoButton();
     repaint();
 }
 
@@ -55,7 +65,17 @@ void ModulePanel::resized()
     compPanel.setBounds (getLocalBounds());
     satPanel.setBounds (getLocalBounds());
     distPanel.setBounds (getLocalBounds());
+    placeInfoButton();
 }
+
+void ModulePanel::placeInfoButton()
+{
+    // Every page lays its header out the same way: 16 px margin, the colour square, the title.
+    const auto titleWidth = (int) std::ceil (textWidth (themeOf (*this).display (16.0f), moduleInfo (module).title));
+    infoButton.setBounds (16 + 20 + titleWidth + 4, 12 + 14 - 11, 22, 22);
+}
+
+void ModulePanel::lookAndFeelChanged() { placeInfoButton(); }
 
 void ModulePanel::paint (juce::Graphics& g)
 {

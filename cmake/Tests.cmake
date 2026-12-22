@@ -20,3 +20,10 @@ catch_discover_tests(Tests
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     set_source_files_properties(${PM_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS -Wno-float-equal)
 endif()
+
+# The module information cards are generated from docs/dsp: fail when they fall out of date.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME "Module help cards match docs/dsp"
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/module_help.py --check)
+endif()
